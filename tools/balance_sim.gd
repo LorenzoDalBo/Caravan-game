@@ -10,6 +10,7 @@ const DAYS := 100
 
 func _init() -> void:
 	var s := GameState.new(GameData.load_default())
+	s.ambushes_enabled = false   # trade only; see combat_sim.gd for battles
 	var trips := 0
 	while s.day < DAYS and not s.game_over:
 		var rid: String = s.data.rations["id"]

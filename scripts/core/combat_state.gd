@@ -1,0 +1,772 @@
+class_name CombatState
+extends RefCounted
+## A tactical battle on a square grid. Pure logic, no nodes.
+##
+## Turn structure: every living unit acts once per round, in initiative order.
+## Each action (one step, an attack, a skill, waiting) ends that unit's turn,
+## so the world only moves when someone acts.
+##
+## The UI calls the player actions (step_toward, attack, use_skill, wait) while
+## is_player_turn() is true, and run_enemy_turn() while it is false.
+
+signal logged(text: String)
+signal changed
+
+const DIRS: Array[Vector2i] = [
+	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
+]
+const NO_TILE := Vector2i(-1, -1)
+const BLOCKING := ["#", "T", "W", "O"]   ## Terrain that stops movement and arrows.
+
+
+class Unit:
+	extends RefCounted
+	var id: int
+	var team: String            ## "player" or "enemy"
+	var name: String
+	var kind: String            ## enemy type id, or "leader" / "guard"
+	var weapon: String = ""     ## weapon id for crew, "" for enemies
+	var pos: Vector2i
+	var hp: int
+	var max_hp: int
+	var energy: int = 0
+	var max_energy: int = 0
+	var accuracy: float
+	var dodge: float
+	var armor: int
+	var initiative: int
+	var damage: Array = [1, 1]
+	var attack_range: int = 1
+	var ai: String = ""
+	var color: Color = Color.WHITE
+	var cooldowns: Dictionary = {}   ## skill id -> turns left
+	var rooted: int = 0
+	var guard_turns: int = 0
+	var guard_defense: float = 0.0
+	var member_index: int = -1       ## index in Caravan.members for crew
+	var stolen: Dictionary = {}      ## good id (or "gold") -> amount, for looters
+	var escaped: bool = false
+
+	func alive() -> bool:
+		return hp > 0 and not escaped
+
+	func on_field() -> bool:
+		return alive()
+
+
+var data: GameData
+var caravan: Caravan
+var rng: RandomNumberGenerator
+var width: int
+var height: int
+var tiles: Array[String] = []          ## rows of terrain characters
+var units: Array[Unit] = []
+var order: Array[Unit] = []
+var turn_index: int = 0
+var round_number: int = 1
+var finished: bool = false
+var victory: bool = false
+var log_lines: Array[String] = []
+var gold_reward: int = 0
+var _rules: Dictionary
+var _next_id: int = 1
+
+
+func _init(p_data: GameData, p_caravan: Caravan, enemy_types: Array, p_rng: RandomNumberGenerator, map_id: String = "road") -> void:
+	data = p_data
+	caravan = p_caravan
+	rng = p_rng
+	_rules = data.combat["rules"]
+	var rows: Array = data.combat["maps"][map_id]
+	height = rows.size()
+	width = String(rows[0]).length()
+	var player_spawns: Array[Vector2i] = []
+	var enemy_spawns: Array[Vector2i] = []
+	for y in height:
+		var row: String = rows[y]
+		var clean := ""
+		for x in width:
+			var c := row[x]
+			if c == "P":
+				player_spawns.append(Vector2i(x, y))
+				c = "."
+			elif c == "E":
+				enemy_spawns.append(Vector2i(x, y))
+				c = "."
+			clean += c
+		tiles.append(clean)
+
+	for i in caravan.members.size():
+		if i >= player_spawns.size():
+			break
+		_add_crew_unit(i, player_spawns[i])
+
+	_shuffle(enemy_spawns)
+	for i in enemy_types.size():
+		if i >= enemy_spawns.size():
+			break
+		_add_enemy_unit(enemy_types[i], enemy_spawns[i])
+
+	_build_order()
+	_log("Ambush! %d enemies close in on the caravan." % enemy_types.size())
+	_start_turn()
+
+
+## Picks enemy types for an ambush on a road with the given danger.
+static func roll_enemies(p_data: GameData, danger: float, p_rng: RandomNumberGenerator) -> Array:
+	var r: Dictionary = p_data.combat["rules"]
+	var lo := int(r["min_enemies"])
+	var hi := int(r["max_enemies"])
+	var count := clampi(lo + roundi(danger * (hi - lo)) + p_rng.randi_range(-1, 1), lo, hi)
+	var weights: Dictionary = p_data.combat["enemy_weights"]
+	var total := 0
+	for k in weights:
+		total += int(weights[k])
+	var result := []
+	for i in count:
+		var roll := p_rng.randi_range(1, total)
+		for k in weights:
+			roll -= int(weights[k])
+			if roll <= 0:
+				result.append(k)
+				break
+	return result
+
+
+# --- Setup -------------------------------------------------------------------
+
+func _add_crew_unit(member_index: int, pos: Vector2i) -> void:
+	var m: Dictionary = caravan.members[member_index]
+	var crew: Dictionary = data.combat["crew"]
+	var stats: Dictionary = crew["leader"] if m["leader"] else crew["guard"]
+	var weapon: Dictionary = data.combat["weapons"][m["weapon"]]
+	var u := Unit.new()
+	u.id = _next_id
+	_next_id += 1
+	u.team = "player"
+	u.name = m["name"]
+	u.kind = "leader" if m["leader"] else "guard"
+	u.weapon = m["weapon"]
+	u.pos = pos
+	u.hp = m["hp"]
+	u.max_hp = m["max_hp"]
+	u.max_energy = int(_rules["max_energy"])
+	u.energy = u.max_energy
+	u.accuracy = float(stats["accuracy"]) + float(weapon["accuracy_bonus"])
+	u.dodge = float(stats["dodge"])
+	u.armor = int(stats["armor"])
+	u.initiative = int(stats["initiative"])
+	u.damage = weapon["damage"]
+	u.attack_range = int(weapon["range"])
+	u.color = Color("#d9b44a") if m["leader"] else Color("#6f9fd0")
+	u.member_index = member_index
+	units.append(u)
+
+
+func _add_enemy_unit(type_id: String, pos: Vector2i) -> void:
+	var e: Dictionary = data.combat["enemies"][type_id]
+	var u := Unit.new()
+	u.id = _next_id
+	_next_id += 1
+	u.team = "enemy"
+	u.name = e["name"]
+	u.kind = type_id
+	u.pos = pos
+	u.hp = int(e["max_hp"])
+	u.max_hp = u.hp
+	u.accuracy = float(e["accuracy"])
+	u.dodge = float(e["dodge"])
+	u.armor = int(e["armor"])
+	u.initiative = int(e["initiative"])
+	u.damage = e["damage"]
+	u.attack_range = int(e["range"])
+	u.ai = e["ai"]
+	u.color = Color(e.get("color", "#b05040"))
+	units.append(u)
+
+
+func _build_order() -> void:
+	order = units.duplicate()
+	order.sort_custom(func(a: Unit, b: Unit) -> bool:
+		if a.initiative != b.initiative:
+			return a.initiative > b.initiative
+		if a.team != b.team:
+			return a.team == "player"
+		return a.id < b.id)
+
+
+# --- Queries -----------------------------------------------------------------
+
+func current_unit() -> Unit:
+	if order.is_empty():
+		return null
+	return order[turn_index]
+
+
+func is_player_turn() -> bool:
+	var u := current_unit()
+	return not finished and u != null and u.team == "player"
+
+
+func in_bounds(p: Vector2i) -> bool:
+	return p.x >= 0 and p.y >= 0 and p.x < width and p.y < height
+
+
+func terrain(p: Vector2i) -> String:
+	return tiles[p.y][p.x]
+
+
+func is_blocking(p: Vector2i) -> bool:
+	return terrain(p) in BLOCKING
+
+
+func unit_at(p: Vector2i) -> Unit:
+	for u in units:
+		if u.on_field() and u.pos == p:
+			return u
+	return null
+
+
+func is_free(p: Vector2i) -> bool:
+	return in_bounds(p) and not is_blocking(p) and unit_at(p) == null
+
+
+static func dist(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+## True when nothing blocks a straight line between the two tiles.
+func has_los(a: Vector2i, b: Vector2i) -> bool:
+	var x0 := a.x
+	var y0 := a.y
+	var dx := absi(b.x - a.x)
+	var dy := -absi(b.y - a.y)
+	var sx := 1 if a.x < b.x else -1
+	var sy := 1 if a.y < b.y else -1
+	var err := dx + dy
+	while true:
+		if Vector2i(x0, y0) == b:
+			return true
+		if Vector2i(x0, y0) != a and is_blocking(Vector2i(x0, y0)):
+			return false
+		var e2 := 2 * err
+		if e2 >= dy:
+			err += dy
+			x0 += sx
+		if e2 <= dx:
+			err += dx
+			y0 += sy
+	return true
+
+
+func enemies_of(u: Unit) -> Array[Unit]:
+	var result: Array[Unit] = []
+	for o in units:
+		if o.on_field() and o.team != u.team:
+			result.append(o)
+	return result
+
+
+func hit_chance(attacker: Unit, target: Unit, bonus: float = 0.0) -> float:
+	var dodge := target.dodge + (target.guard_defense if target.guard_turns > 0 else 0.0)
+	return clampf(attacker.accuracy + bonus - dodge, 0.05, 0.95)
+
+
+## Tiles holding enemies the unit can hit with a plain attack.
+func attack_targets(u: Unit) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for e in enemies_of(u):
+		if dist(u.pos, e.pos) <= u.attack_range and has_los(u.pos, e.pos):
+			result.append(e.pos)
+	return result
+
+
+## Free tiles the unit can step onto this turn.
+func move_targets(u: Unit) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if u.rooted > 0:
+		return result
+	for d in DIRS:
+		if is_free(u.pos + d):
+			result.append(u.pos + d)
+	return result
+
+
+func skill(skill_id: String) -> Dictionary:
+	return data.combat["skills"][skill_id]
+
+
+func unit_skills(u: Unit) -> Array:
+	if u.weapon == "":
+		return []
+	return data.combat["weapons"][u.weapon]["skills"]
+
+
+## Why the skill can't be used now, or "" if it can.
+func skill_block_reason(u: Unit, skill_id: String) -> String:
+	var s := skill(skill_id)
+	if u.cooldowns.get(skill_id, 0) > 0:
+		return "Recharging (%d)" % u.cooldowns[skill_id]
+	if u.energy < int(s["energy"]):
+		return "Not enough energy"
+	if s["kind"] in ["lunge", "dash"] and u.rooted > 0:
+		return "Rooted"
+	return ""
+
+
+## True when the skill needs no target (it is used on the spot).
+func skill_is_instant(skill_id: String) -> bool:
+	return skill(skill_id)["kind"] in ["heal", "guard", "cleave"]
+
+
+## Tiles the skill can be aimed at.
+func skill_targets(u: Unit, skill_id: String) -> Array[Vector2i]:
+	var s := skill(skill_id)
+	var rng_max := int(s.get("range", 0))
+	var result: Array[Vector2i] = []
+	match s["kind"]:
+		"attack", "push":
+			for e in enemies_of(u):
+				if dist(u.pos, e.pos) <= rng_max and has_los(u.pos, e.pos):
+					result.append(e.pos)
+		"lunge":
+			for e in enemies_of(u):
+				if dist(u.pos, e.pos) <= rng_max and _lunge_landing(u, e) != NO_TILE:
+					result.append(e.pos)
+		"area":
+			for y in height:
+				for x in width:
+					var p := Vector2i(x, y)
+					if dist(u.pos, p) <= rng_max and dist(u.pos, p) > 0 and not is_blocking(p) and has_los(u.pos, p):
+						result.append(p)
+		"dash":
+			for y in range(u.pos.y - rng_max, u.pos.y + rng_max + 1):
+				for x in range(u.pos.x - rng_max, u.pos.x + rng_max + 1):
+					var p := Vector2i(x, y)
+					if p != u.pos and is_free(p) and has_los(u.pos, p):
+						result.append(p)
+		_:
+			result.append(u.pos)
+	return result
+
+
+# --- Player actions ------------------------------------------------------------
+
+## Take one step toward [param target] (adjacent tile, or along a path).
+func step_toward(target: Vector2i) -> bool:
+	var u := current_unit()
+	if not is_player_turn() or u.rooted > 0:
+		return false
+	var goals := {}
+	if is_free(target):
+		goals[target] = true
+	else:
+		# Occupied or blocked: head for any free tile next to it.
+		for d in DIRS:
+			if is_free(target + d):
+				goals[target + d] = true
+	var step := _path_step(u.pos, goals)
+	if step == NO_TILE:
+		return false
+	u.pos = step
+	_end_turn()
+	return true
+
+
+func attack(target_pos: Vector2i) -> bool:
+	var u := current_unit()
+	if not is_player_turn() or not (target_pos in attack_targets(u)):
+		return false
+	_strike(u, unit_at(target_pos), 1.0, 0.0)
+	_end_turn()
+	return true
+
+
+func use_skill(skill_id: String, target_pos: Vector2i = NO_TILE) -> bool:
+	var u := current_unit()
+	if not is_player_turn() or not (skill_id in unit_skills(u)):
+		return false
+	if skill_block_reason(u, skill_id) != "":
+		return false
+	if target_pos == NO_TILE:
+		target_pos = u.pos
+	if not (target_pos in skill_targets(u, skill_id)):
+		return false
+	_apply_skill(u, skill_id, target_pos)
+	_end_turn()
+	return true
+
+
+func wait() -> bool:
+	if not is_player_turn():
+		return false
+	_end_turn()
+	return true
+
+
+## Plays the current player unit with a simple policy (attack the target in
+## reach, else step toward the nearest enemy). Used by tests and simulations;
+## a starting point for allied AI later.
+func auto_player_turn() -> bool:
+	if not is_player_turn():
+		return false
+	var u := current_unit()
+	var targets := attack_targets(u)
+	if not targets.is_empty():
+		return attack(targets[0])
+	var foes := enemies_of(u)
+	if foes.is_empty():
+		return wait()
+	var best: Unit = foes[0]
+	for f in foes:
+		if dist(u.pos, f.pos) < dist(u.pos, best.pos):
+			best = f
+	if not step_toward(best.pos):
+		return wait()
+	return true
+
+
+# --- Skills --------------------------------------------------------------------
+
+func _apply_skill(u: Unit, skill_id: String, target_pos: Vector2i) -> void:
+	var s := skill(skill_id)
+	u.energy -= int(s["energy"])
+	u.cooldowns[skill_id] = int(s["cooldown"])
+	var mult := float(s.get("damage_mult", 1.0))
+	var bonus := float(s.get("accuracy_bonus", 0.0))
+	_log("%s uses %s." % [u.name, s["name"]])
+	match s["kind"]:
+		"attack":
+			var t := unit_at(target_pos)
+			if _strike(u, t, mult, bonus) and s.has("root_turns") and t.alive():
+				t.rooted = maxi(t.rooted, int(s["root_turns"]))
+				_log("%s is pinned in place." % t.name)
+		"cleave":
+			for e in enemies_of(u):
+				if dist(u.pos, e.pos) == 1:
+					_strike(u, e, mult, bonus)
+		"lunge":
+			var t := unit_at(target_pos)
+			u.pos = _lunge_landing(u, t)
+			_strike(u, t, mult, bonus)
+		"heal":
+			var amount := mini(int(s["heal"]), u.max_hp - u.hp)
+			u.hp += amount
+			_log("%s recovers %d health." % [u.name, amount])
+		"push":
+			var t := unit_at(target_pos)
+			if _strike(u, t, mult, bonus) and t.alive():
+				var dir := Vector2i(signi(t.pos.x - u.pos.x), signi(t.pos.y - u.pos.y))
+				if is_free(t.pos + dir):
+					t.pos += dir
+					_log("%s is pushed back." % t.name)
+		"guard":
+			u.guard_turns = int(s["turns"])
+			u.guard_defense = float(s["defense"])
+		"area":
+			for e in enemies_of(u):
+				if dist(e.pos, target_pos) <= int(s["radius"]):
+					_strike(u, e, mult, bonus)
+		"dash":
+			u.pos = target_pos
+
+
+## Free tile next to the target that the unit can reach in a dash of 2.
+func _lunge_landing(u: Unit, target: Unit) -> Vector2i:
+	if u.rooted > 0:
+		return NO_TILE
+	if dist(u.pos, target.pos) == 1:
+		return u.pos
+	var best := NO_TILE
+	for d in DIRS:
+		var p := target.pos + d
+		if is_free(p) and dist(u.pos, p) <= 2 and has_los(u.pos, p):
+			if best == NO_TILE or dist(u.pos, p) < dist(u.pos, best):
+				best = p
+	return best
+
+
+# --- Combat resolution ---------------------------------------------------------
+
+## Rolls one attack. Returns true on a hit.
+func _strike(attacker: Unit, target: Unit, mult: float, bonus: float) -> bool:
+	if target == null or not target.alive():
+		return false
+	if rng.randf() > hit_chance(attacker, target, bonus):
+		_log("%s misses %s." % [attacker.name, target.name])
+		return false
+	var armor := target.armor + (2 if target.guard_turns > 0 else 0)
+	var dmg := maxi(1, roundi(rng.randi_range(int(attacker.damage[0]), int(attacker.damage[1])) * mult) - armor)
+	target.hp = maxi(0, target.hp - dmg)
+	_log("%s hits %s for %d." % [attacker.name, target.name, dmg])
+	if target.hp == 0:
+		_on_death(target)
+	return true
+
+
+func _on_death(u: Unit) -> void:
+	_log("%s falls." % u.name)
+	if not u.stolen.is_empty():
+		for k in u.stolen:
+			if k == "gold":
+				caravan.gold += u.stolen[k]
+			else:
+				caravan.cargo[k] += u.stolen[k]
+		_log("You take back what %s stole." % u.name)
+		u.stolen.clear()
+
+
+# --- Turn flow -----------------------------------------------------------------
+
+func _start_turn() -> void:
+	var u := current_unit()
+	u.energy = mini(u.max_energy, u.energy + int(_rules["energy_regen_per_turn"]))
+	for k in u.cooldowns.keys():
+		u.cooldowns[k] = maxi(0, u.cooldowns[k] - 1)
+
+
+func _end_turn() -> void:
+	var u := current_unit()
+	if u.rooted > 0:
+		u.rooted -= 1
+	if u.guard_turns > 0:
+		u.guard_turns -= 1
+	_check_end()
+	if finished:
+		changed.emit()
+		return
+	for i in order.size():
+		turn_index += 1
+		if turn_index >= order.size():
+			turn_index = 0
+			round_number += 1
+		if order[turn_index].alive():
+			break
+	_start_turn()
+	changed.emit()
+
+
+func _check_end() -> void:
+	var leader_alive := false
+	var enemies_left := false
+	for u in units:
+		if u.team == "player" and u.kind == "leader" and u.alive():
+			leader_alive = true
+		if u.team == "enemy" and u.on_field():
+			enemies_left = true
+	if not leader_alive:
+		finished = true
+		victory = false
+		_log("You have fallen. The caravan is lost.")
+	elif not enemies_left:
+		finished = true
+		victory = true
+		var g: Array = _rules["gold_per_bandit"]
+		for u in units:
+			if u.team == "enemy" and not u.escaped:
+				gold_reward += rng.randi_range(int(g[0]), int(g[1]))
+		_log("The road is clear. You search the bodies and find %d gold." % gold_reward)
+
+
+# --- Enemy AI ------------------------------------------------------------------
+
+## Plays the current enemy's turn. Returns false if it is not an enemy's turn.
+func run_enemy_turn() -> bool:
+	var u := current_unit()
+	if finished or u == null or u.team != "enemy":
+		return false
+	match u.ai:
+		"ranged":
+			_ai_ranged(u)
+		"looter":
+			_ai_looter(u)
+		_:
+			_ai_melee(u)
+	_end_turn()
+	return true
+
+
+func _ai_melee(u: Unit) -> void:
+	var targets := attack_targets(u)
+	if not targets.is_empty():
+		var best: Unit = null
+		for p in targets:
+			var t := unit_at(p)
+			if best == null or t.hp < best.hp:
+				best = t
+		_strike(u, best, 1.0, 0.0)
+		return
+	_step_toward_team(u, "player")
+
+
+func _ai_ranged(u: Unit) -> void:
+	var foes := enemies_of(u)
+	var adjacent := foes.filter(func(f: Unit) -> bool: return dist(f.pos, u.pos) == 1)
+	# Backs off from melee half the time; otherwise stands and fights.
+	if not adjacent.is_empty() and u.rooted == 0 and rng.randf() < float(_rules["archer_retreat_chance"]):
+		var away := _step_away(u, foes)
+		if away != NO_TILE:
+			u.pos = away
+			return
+	var targets := attack_targets(u)
+	if not targets.is_empty():
+		var best: Unit = null
+		for p in targets:
+			var t := unit_at(p)
+			if best == null or t.hp < best.hp:
+				best = t
+		_strike(u, best, 1.0, 0.0)
+		return
+	_step_toward_team(u, "player")
+
+
+func _ai_looter(u: Unit) -> void:
+	if not u.stolen.is_empty():
+		if u.pos.x == 0 or u.pos.y == 0 or u.pos.x == width - 1 or u.pos.y == height - 1:
+			u.escaped = true
+			_log("%s escapes into the wilds with your goods!" % u.name)
+			return
+		if u.rooted > 0:
+			return
+		var edges := {}
+		for x in width:
+			edges[Vector2i(x, 0)] = true
+			edges[Vector2i(x, height - 1)] = true
+		for y in height:
+			edges[Vector2i(0, y)] = true
+			edges[Vector2i(width - 1, y)] = true
+		var step := _path_step(u.pos, edges)
+		if step != NO_TILE:
+			u.pos = step
+		return
+	# Steal from the wagon if standing next to it and there is something to take.
+	if _has_loot() and _next_to_wagon(u.pos):
+		_steal(u)
+		return
+	if not _has_loot():
+		_ai_melee(u)
+		return
+	if u.rooted > 0:
+		return
+	var goals := {}
+	for y in height:
+		for x in width:
+			var p := Vector2i(x, y)
+			if is_free(p) and _next_to_wagon(p):
+				goals[p] = true
+	var step := _path_step(u.pos, goals)
+	if step != NO_TILE:
+		u.pos = step
+	else:
+		_ai_melee(u)
+
+
+func _next_to_wagon(p: Vector2i) -> bool:
+	for d in DIRS:
+		var q := p + d
+		if in_bounds(q) and terrain(q) == "W":
+			return true
+	return false
+
+
+func _has_loot() -> bool:
+	if caravan.gold > 0:
+		return true
+	for g in data.goods:
+		if caravan.cargo[g["id"]] > 0:
+			return true
+	return false
+
+
+## Takes goods worth up to loot_steal_value (priciest per unit first), else gold.
+func _steal(u: Unit) -> void:
+	var budget := int(_rules["loot_steal_value"])
+	var goods := data.goods.duplicate()
+	goods.sort_custom(func(a, b): return a["base_price"] > b["base_price"])
+	var parts: Array[String] = []
+	for g in goods:
+		var gid: String = g["id"]
+		var price := int(g["base_price"])
+		var n := mini(caravan.cargo[gid], budget / price)
+		if n > 0:
+			caravan.cargo[gid] -= n
+			u.stolen[gid] = u.stolen.get(gid, 0) + n
+			budget -= n * price
+			parts.append("%d %s" % [n, g["name"]])
+	if u.stolen.is_empty():
+		var taken := mini(caravan.gold, budget)
+		caravan.gold -= taken
+		u.stolen["gold"] = taken
+		parts.append("%d gold" % taken)
+	_log("%s grabs %s from the wagon!" % [u.name, ", ".join(parts)])
+
+
+func _step_toward_team(u: Unit, team: String) -> void:
+	if u.rooted > 0:
+		return
+	var goals := {}
+	for o in units:
+		if o.on_field() and o.team == team:
+			for d in DIRS:
+				var p: Vector2i = o.pos + d
+				if is_free(p) or p == u.pos:
+					goals[p] = true
+	var step := _path_step(u.pos, goals)
+	if step != NO_TILE:
+		u.pos = step
+
+
+func _step_away(u: Unit, foes: Array[Unit]) -> Vector2i:
+	var best := NO_TILE
+	var best_d := 0
+	for d in DIRS:
+		var p := u.pos + d
+		if not is_free(p):
+			continue
+		var nearest := 999
+		for f in foes:
+			nearest = mini(nearest, dist(f.pos, p))
+		if nearest > best_d:
+			best_d = nearest
+			best = p
+	return best if best_d > 1 else NO_TILE
+
+
+## First step of a shortest path (8 directions) from [param start] to any goal tile.
+func _path_step(start: Vector2i, goals: Dictionary) -> Vector2i:
+	if goals.has(start):
+		return NO_TILE
+	var came_from := {start: start}
+	var queue: Array[Vector2i] = [start]
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		if goals.has(cur):
+			var step := cur
+			while came_from[step] != start:
+				step = came_from[step]
+			return step
+		for d in DIRS:
+			var nxt := cur + d
+			if came_from.has(nxt) or not is_free(nxt):
+				continue
+			came_from[nxt] = cur
+			queue.append(nxt)
+	return NO_TILE
+
+
+# --- Helpers -------------------------------------------------------------------
+
+func _shuffle(arr: Array) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp = arr[i]
+		arr[i] = arr[j]
+		arr[j] = tmp
+
+
+func _log(text: String) -> void:
+	log_lines.append(text)
+	logged.emit(text)

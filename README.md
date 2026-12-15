@@ -3,9 +3,18 @@
 Original dark-fantasy game prototype: a trade caravan crossing a ruined continent,
 with turn-based tactical combat planned for later phases.
 
-**Phase 1 (this branch): trade prototype.** Five towns on a fixed map, eight goods,
+**Phase 1: trade prototype.** Five towns on a fixed map, eight goods,
 supply-and-demand prices, one wagon, food and wages per day, guards, and a price notebook.
-Free mode: no win condition. The run ends only if the leader starves.
+
+**Phase 2: tactical combat, already tied to travel.** Each day on the road may bring an
+ambush (chance depends on the road's danger). The battle is played on a 16 x 12 grid
+with the wagon and oxen on the road. Every unit acts once per round in initiative
+order, and each action (one step, an attack, a skill, waiting) ends its turn.
+The crew carries swords, spears or bows, each with four skills that cost energy
+and recharge over turns. Bandits charge, archers shoot from range, cutpurses grab
+goods from the wagon and run for the map edge. Kill them all to continue the trip.
+
+Free mode: no win condition. The run ends if the leader dies, in battle or of hunger.
 
 ## Requirements
 
@@ -23,7 +32,11 @@ Open the folder in Godot (Import > select `project.godot`) and press F5.
   Every day the crew eats one ration each and every guard is paid. Unpaid guards leave;
   without food the leader loses health.
 - **Price notebook**: last buy / sell prices you saw in each town, and how old they are.
-- **Caravan**: hire or dismiss guards, see the cargo.
+- **Caravan**: crew health and weapons (change weapons freely in town), hire a sword,
+  spear or bow guard, dismiss guards, see the cargo. Crew heal a little each day they eat.
+- **Battle**: click a red-highlighted enemy to attack, any tile to step toward it.
+  Keys 1 to 4 (or the buttons) pick a skill, then click a yellow tile to aim it;
+  right click or Esc cancels; Space waits. Fallen guards are gone for good.
 
 ## Project layout
 
@@ -32,11 +45,13 @@ Open the folder in Godot (Import > select `project.godot`) and press F5.
 | `data/goods.json` | Trade goods and rations: name, weight (kg), base price |
 | `data/towns.json` | Towns (what they produce and consume, map position) and roads (days) |
 | `data/rules.json` | Starting conditions, caravan costs and market tuning |
-| `scripts/core/` | Game logic with no nodes (`GameData`, `Market`, `Caravan`, `GameState`) |
+| `data/combat.json` | Crew stats, weapons, skills, enemies, ambush rules and the battle map |
+| `scripts/core/` | Game logic with no nodes (`GameData`, `Market`, `Caravan`, `GameState`, `CombatState`) |
 | `scripts/game.gd` | Autoload `Game`: owns the data and the current run |
-| `scripts/ui/` | Main screen and map drawing |
+| `scripts/ui/` | Main screen, map drawing and battle screen |
 | `tests/run_tests.gd` | Headless tests for the logic |
 | `tools/balance_sim.gd` | Greedy-trader simulation to check the economy |
+| `tools/combat_sim.gd` | Auto-played ambushes: win rate and losses by crew size and danger |
 | `tools/screenshots.gd` | Renders screenshots of each tab |
 
 All balance numbers live in `data/*.json`; change them and restart, no code changes needed.
@@ -48,6 +63,16 @@ and a target stock. Price = equilibrium x (target / stock) ^ `price_elasticity`,
 `min_price_factor` and `max_price_factor`. Buy and sell prices sit `buy_sell_spread` apart.
 Each day stock moves `daily_restock_rate` of the way back to the target.
 
+### Combat model (`data/combat.json`)
+
+- Hit chance = attacker accuracy (+ weapon and skill bonus) - target dodge, clamped to 5-95%.
+- Damage = random roll in the weapon range x skill multiplier - target armor (at least 1).
+- Bows, spears and all ranged skills need line of sight; rocks, trees, the wagon and oxen block it.
+- Ambush chance per travel day = road `danger` x `base_ambush_chance_per_day`.
+  Enemy count grows with danger; types are drawn by `enemy_weights`.
+- The battle map is the text grid in `maps.road`: `.` grass, `=` road, `#` rock, `T` tree,
+  `W` wagon, `O` ox, `P` crew start, `E` enemy start.
+
 ## Commands
 
 ```sh
@@ -57,6 +82,9 @@ godot --headless -s res://tests/run_tests.gd
 
 # Economy check: greedy trader over 100 days
 godot --headless -s res://tools/balance_sim.gd
+
+# Combat check: win rate by number of guards and road danger
+godot --headless -s res://tools/combat_sim.gd
 
 # Screenshots (needs a display)
 godot -s res://tools/screenshots.gd -- /path/to/output

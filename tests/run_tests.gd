@@ -24,6 +24,17 @@ func _init() -> void:
 		"test_market_recovers_over_time",
 		"test_notebook_records_visits",
 		"test_profitable_route_exists",
+		"test_combat_setup",
+		"test_line_of_sight",
+		"test_player_move_and_turn_order",
+		"test_enemies_approach",
+		"test_skills_cost_energy_and_cooldown",
+		"test_impale_roots_target",
+		"test_looter_steals_and_returns_loot",
+		"test_battles_finish",
+		"test_ambush_interrupts_and_resumes_travel",
+		"test_no_trading_on_the_road",
+		"test_hire_with_weapon",
 	]
 	for t in tests:
 		_current = t
@@ -40,7 +51,9 @@ func _check(cond: bool, what: String) -> void:
 
 
 func _new_state() -> GameState:
-	return GameState.new(GameData.load_default())
+	var s := GameState.new(GameData.load_default(), 1)
+	s.ambushes_enabled = false
+	return s
 
 
 # -----------------------------------------------------------------------------
@@ -67,7 +80,7 @@ func test_new_game_matches_rules() -> void:
 	var start: Dictionary = s.data.rules["start"]
 	_check(s.caravan.gold == int(start["gold"]), "start gold")
 	_check(s.caravan.rations() == int(start["rations"]), "start rations")
-	_check(s.caravan.guards == int(start["guards"]), "start guards")
+	_check(s.caravan.guards == start["guard_weapons"].size(), "start guards")
 	_check(s.current_town == start["town"], "start town")
 	_check(s.day == 1, "start day")
 
@@ -201,3 +214,211 @@ func test_profitable_route_exists() -> void:
 				if sell > buy * 1.3:
 					found = true
 	_check(found, "at least one neighbour trade should earn 30%+")
+
+
+# --- Combat ------------------------------------------------------------------
+
+func _combat(enemies: Array, seed_value: int = 7) -> CombatState:
+	var s := _new_state()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	return CombatState.new(s.data, s.caravan, enemies, rng)
+
+
+func _play_out(c: CombatState, max_actions: int = 2000) -> int:
+	var n := 0
+	while not c.finished and n < max_actions:
+		if c.is_player_turn():
+			c.auto_player_turn()
+		else:
+			c.run_enemy_turn()
+		n += 1
+	return n
+
+
+func _place(c: CombatState, u, p: Vector2i) -> void:
+	# Teleport for test setup; tile must be free.
+	u.pos = p
+
+
+func test_combat_setup() -> void:
+	var c := _combat(["bandit", "bandit_archer", "cutpurse"])
+	var players := c.units.filter(func(u): return u.team == "player")
+	var enemies := c.units.filter(func(u): return u.team == "enemy")
+	_check(players.size() == c.caravan.members.size(), "one unit per crew member")
+	_check(enemies.size() == 3, "three enemies")
+	var seen := {}
+	for u in c.units:
+		_check(c.in_bounds(u.pos) and not c.is_blocking(u.pos), "%s on a walkable tile" % u.name)
+		_check(not seen.has(u.pos), "units do not share tiles")
+		seen[u.pos] = true
+	_check(c.order[0].initiative >= c.order[-1].initiative, "order sorted by initiative")
+
+
+func test_line_of_sight() -> void:
+	var c := _combat(["bandit"])
+	# Row 3 has rocks at x=2,3 ("..##...")
+	_check(not c.has_los(Vector2i(0, 3), Vector2i(5, 3)), "rocks block line of sight")
+	_check(c.has_los(Vector2i(0, 2), Vector2i(5, 2)), "open ground does not")
+
+
+func test_player_move_and_turn_order() -> void:
+	var c := _combat(["bandit"])
+	while not c.is_player_turn():
+		c.run_enemy_turn()
+	var u := c.current_unit()
+	var from: Vector2i = u.pos
+	var target: Vector2i = c.move_targets(u)[0]
+	_check(c.step_toward(target), "move succeeds")
+	_check(u.pos == target and CombatState.dist(from, u.pos) == 1, "moved exactly one tile")
+	_check(c.current_unit() != u, "turn passed to the next unit")
+
+
+func test_enemies_approach() -> void:
+	var c := _combat(["bandit"])
+	var bandit = c.units.filter(func(u): return u.team == "enemy")[0]
+	var leader = c.units[0]
+	var before := CombatState.dist(bandit.pos, leader.pos)
+	for i in 12:
+		if c.is_player_turn():
+			c.wait()
+		else:
+			c.run_enemy_turn()
+	_check(CombatState.dist(bandit.pos, leader.pos) < before or c.finished, "bandit moves closer")
+
+
+func test_skills_cost_energy_and_cooldown() -> void:
+	var c := _combat(["bandit"])
+	while c.current_unit().kind != "leader":
+		if c.is_player_turn():
+			c.wait()
+		else:
+			c.run_enemy_turn()
+	var u := c.current_unit()
+	u.hp = 50
+	var energy := u.energy
+	_check(c.use_skill("second_wind"), "second wind usable")
+	_check(u.hp > 50, "second wind heals")
+	_check(u.energy < energy, "energy spent")
+	_check(u.cooldowns["second_wind"] > 0, "cooldown set")
+	while c.current_unit() != u:
+		if c.is_player_turn():
+			c.wait()
+		else:
+			c.run_enemy_turn()
+	_check(c.skill_block_reason(u, "second_wind") != "", "skill blocked while recharging")
+	_check(not c.use_skill("second_wind"), "cannot use while recharging")
+
+
+func test_impale_roots_target() -> void:
+	var s := _new_state()
+	s.caravan.members[1]["weapon"] = "spear"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var c := CombatState.new(s.data, s.caravan, ["bandit"], rng)
+	while not (c.is_player_turn() and c.current_unit().weapon == "spear"):
+		if c.is_player_turn():
+			c.wait()
+		else:
+			c.run_enemy_turn()
+	var u := c.current_unit()
+	var bandit = c.units.filter(func(x): return x.team == "enemy")[0]
+	bandit.pos = u.pos + Vector2i(2, 0) if c.is_free(u.pos + Vector2i(2, 0)) else u.pos + Vector2i(-2, 0)
+	u.accuracy = 5.0  # guarantee the hit
+	bandit.hp = 999
+	_check(c.use_skill("impale", bandit.pos), "impale reaches 2 tiles")
+	_check(bandit.rooted > 0, "target rooted")
+	_check(c.move_targets(bandit).is_empty(), "rooted unit cannot move")
+
+
+func test_looter_steals_and_returns_loot() -> void:
+	var s := _new_state()
+	s.caravan.cargo["medicine"] = 10
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var c := CombatState.new(s.data, s.caravan, ["cutpurse"], rng)
+	var thief = c.units.filter(func(x): return x.team == "enemy")[0]
+	var spot := Vector2i(-1, -1)
+	for y in c.height:
+		for x in c.width:
+			var p := Vector2i(x, y)
+			if spot == Vector2i(-1, -1) and c.is_free(p) and c._next_to_wagon(p):
+				spot = p
+	thief.pos = spot
+	while c.current_unit() != thief:
+		c.wait()
+	c.run_enemy_turn()
+	_check(not thief.stolen.is_empty(), "cutpurse stole something")
+	_check(s.caravan.cargo["medicine"] < 10, "medicine taken (most valuable first)")
+	thief.hp = 1
+	thief.dodge = -5.0
+	while not c.is_player_turn():
+		c.run_enemy_turn()
+	var u := c.current_unit()
+	u.accuracy = 5.0
+	u.pos = thief.pos + Vector2i(0, 1) if c.is_free(thief.pos + Vector2i(0, 1)) else u.pos
+	thief.pos = u.pos + Vector2i(1, 0) if c.is_free(u.pos + Vector2i(1, 0)) else thief.pos
+	if CombatState.dist(u.pos, thief.pos) <= u.attack_range:
+		c.attack(thief.pos)
+		_check(s.caravan.cargo["medicine"] == 10, "loot returned when the thief dies")
+		_check(c.finished and c.victory, "victory when no enemies remain")
+	else:
+		_check(false, "test setup could not place units")
+
+
+func test_battles_finish() -> void:
+	var wins := 0
+	for seed_value in 20:
+		var s := _new_state()
+		s.caravan.guards = 3
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value
+		var c := CombatState.new(s.data, s.caravan, CombatState.roll_enemies(s.data, 0.4, rng), rng)
+		var actions := _play_out(c)
+		_check(c.finished, "battle %d finished (%d actions)" % [seed_value, actions])
+		if c.victory:
+			wins += 1
+		elif OS.has_environment("TRACE_BATTLES"):
+			var hp := []
+			for u in c.units:
+				hp.append("%s:%d" % [u.name, u.hp])
+			print("  lost seed %d after %d actions: %s" % [seed_value, actions, hp])
+	print("  auto-battles won: %d / 20" % wins)
+	_check(wins >= 10, "a full crew should win most average fights")
+
+
+func test_ambush_interrupts_and_resumes_travel() -> void:
+	var s := _new_state()
+	s.ambushes_enabled = true
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 100.0
+	var r := s.travel("pinewatch")
+	_check(r.get("ambush", false) and s.combat != null, "ambush starts a battle")
+	_check(s.current_town == "ashford" and not s.journey.is_empty(), "still on the road")
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 0.0
+	# Win instantly: kill every enemy.
+	for u in s.combat.units:
+		if u.team == "enemy":
+			u.hp = 0
+	s.combat._check_end()
+	var r2 := s.finish_combat()
+	_check(r2["ok"] and s.current_town == "pinewatch", "journey resumes and arrives after victory")
+	_check(s.day == 5, "the trip still took 4 days")
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 0.35
+
+
+func test_no_trading_on_the_road() -> void:
+	var s := _new_state()
+	s.ambushes_enabled = true
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 100.0
+	s.travel("pinewatch")
+	_check(not s.buy("grain", 1)["ok"], "no buying during an ambush")
+	_check(not s.wait_day()["ok"], "no waiting during an ambush")
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 0.35
+
+
+func test_hire_with_weapon() -> void:
+	var s := _new_state()
+	var n := s.caravan.guards
+	_check(s.hire_guard("bow")["ok"], "hire an archer")
+	_check(s.caravan.guards == n + 1 and s.caravan.members[-1]["weapon"] == "bow", "archer added")
+	_check(s.dismiss_guard()["ok"] and s.caravan.guards == n, "dismiss last guard")

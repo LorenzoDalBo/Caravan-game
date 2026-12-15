@@ -1,0 +1,317 @@
+class_name CombatScreen
+extends Control
+## Battle screen: the grid on the left, the active unit and its skills on the
+## right, the battle log below. Built in code; drives a CombatState.
+##
+## Controls: left click a highlighted enemy to attack, a free tile to step
+## toward it; 1 to 4 pick a skill (then click a target); Space waits;
+## right click or Esc cancels a skill.
+
+signal battle_closed
+
+const CELL := 40
+const TERRAIN_COLORS := {
+	".": Color(0.20, 0.24, 0.15),
+	"=": Color(0.33, 0.28, 0.20),
+	"#": Color(0.42, 0.42, 0.44),
+	"T": Color(0.10, 0.22, 0.12),
+	"W": Color(0.45, 0.30, 0.16),
+	"O": Color(0.55, 0.45, 0.35),
+}
+const ENEMY_DELAY := 0.25
+
+var combat: CombatState
+var _grid: Control
+var _unit_info: Label
+var _hover_label: Label
+var _skill_box: VBoxContainer
+var _log: RichTextLabel
+var _result_box: VBoxContainer
+var _result_label: Label
+var _pending_skill: String = ""
+var _hover := CombatState.NO_TILE
+var _enemy_timer := 0.0
+
+
+func setup(p_combat: CombatState) -> void:
+	combat = p_combat
+	combat.logged.connect(_on_logged)
+	combat.changed.connect(_refresh)
+	for line in combat.log_lines:
+		_on_logged(line)
+	_refresh()
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var bg := ColorRect.new()
+	bg.color = Color(0.06, 0.05, 0.05)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 12)
+	add_child(margin)
+	var root := VBoxContainer.new()
+	margin.add_child(root)
+	var top := HBoxContainer.new()
+	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	top.add_theme_constant_override("separation", 14)
+	root.add_child(top)
+
+	_grid = Control.new()
+	_grid.custom_minimum_size = Vector2(16 * CELL, 12 * CELL)
+	_grid.mouse_filter = Control.MOUSE_FILTER_STOP
+	_grid.draw.connect(_draw_grid)
+	_grid.gui_input.connect(_on_grid_input)
+	_grid.mouse_exited.connect(func(): _hover = CombatState.NO_TILE; _grid.queue_redraw())
+	top.add_child(_grid)
+
+	var side := VBoxContainer.new()
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(side)
+	_unit_info = Label.new()
+	_unit_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side.add_child(_unit_info)
+	_skill_box = VBoxContainer.new()
+	side.add_child(_skill_box)
+	_hover_label = Label.new()
+	_hover_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side.add_child(_hover_label)
+
+	_result_box = VBoxContainer.new()
+	_result_label = Label.new()
+	_result_label.add_theme_font_size_override("font_size", 20)
+	_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_result_box.add_child(_result_label)
+	var close := Button.new()
+	close.text = "Continue"
+	close.pressed.connect(func(): battle_closed.emit())
+	_result_box.add_child(close)
+	_result_box.hide()
+	side.add_child(_result_box)
+
+	_log = RichTextLabel.new()
+	_log.custom_minimum_size = Vector2(0, 150)
+	_log.scroll_following = true
+	_log.add_theme_color_override("default_color", Color(0.7, 0.66, 0.6))
+	root.add_child(_log)
+
+
+func _process(delta: float) -> void:
+	if combat == null or combat.finished or combat.is_player_turn():
+		return
+	_enemy_timer += delta
+	if _enemy_timer >= ENEMY_DELAY:
+		_enemy_timer = 0.0
+		combat.run_enemy_turn()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if combat == null or not combat.is_player_turn():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_SPACE:
+			_pending_skill = ""
+			combat.wait()
+			accept_event()
+		elif event.keycode == KEY_ESCAPE:
+			_pending_skill = ""
+			_refresh()
+			accept_event()
+		elif event.keycode >= KEY_1 and event.keycode <= KEY_4:
+			var skills := combat.unit_skills(combat.current_unit())
+			var i: int = event.keycode - KEY_1
+			if i < skills.size():
+				_select_skill(skills[i])
+			accept_event()
+
+
+func _select_skill(skill_id: String) -> void:
+	var u := combat.current_unit()
+	if combat.skill_block_reason(u, skill_id) != "":
+		return
+	if combat.skill_is_instant(skill_id):
+		_pending_skill = ""
+		combat.use_skill(skill_id)
+		return
+	_pending_skill = "" if _pending_skill == skill_id else skill_id
+	_refresh()
+
+
+# --- Grid --------------------------------------------------------------------
+
+func _tile_at(pos: Vector2) -> Vector2i:
+	var p := Vector2i(floori(pos.x / CELL), floori(pos.y / CELL))
+	return p if combat.in_bounds(p) else CombatState.NO_TILE
+
+
+func _on_grid_input(event: InputEvent) -> void:
+	if combat == null:
+		return
+	if event is InputEventMouseMotion:
+		var t := _tile_at(event.position)
+		if t != _hover:
+			_hover = t
+			_hover_label.text = _hover_text()
+			_grid.queue_redraw()
+	elif event is InputEventMouseButton and event.pressed:
+		if not combat.is_player_turn():
+			return
+		if event.button_index == MOUSE_BUTTON_RIGHT:
+			_pending_skill = ""
+			_refresh()
+			return
+		if event.button_index != MOUSE_BUTTON_LEFT:
+			return
+		var t := _tile_at(event.position)
+		if t == CombatState.NO_TILE:
+			return
+		var u := combat.current_unit()
+		if _pending_skill != "":
+			if t in combat.skill_targets(u, _pending_skill):
+				var sid := _pending_skill
+				_pending_skill = ""
+				combat.use_skill(sid, t)
+			return
+		if t in combat.attack_targets(u):
+			combat.attack(t)
+		elif t != u.pos:
+			combat.step_toward(t)
+
+
+func _draw_grid() -> void:
+	if combat == null:
+		return
+	var font := get_theme_default_font()
+	for y in combat.height:
+		for x in combat.width:
+			var p := Vector2i(x, y)
+			var r := Rect2(Vector2(x, y) * CELL, Vector2(CELL, CELL))
+			_grid.draw_rect(r, TERRAIN_COLORS.get(combat.terrain(p), Color.BLACK))
+			_grid.draw_rect(r, Color(0, 0, 0, 0.25), false, 1.0)
+			match combat.terrain(p):
+				"T":
+					_grid.draw_circle(r.get_center(), CELL * 0.35, Color(0.13, 0.32, 0.15))
+				"#":
+					_grid.draw_rect(r.grow(-6), Color(0.55, 0.55, 0.57))
+				"O":
+					_grid.draw_string(font, r.position + Vector2(10, 27), "ox", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.15, 0.1, 0.05))
+
+	# Highlights for the active player unit.
+	if combat.is_player_turn():
+		var u := combat.current_unit()
+		if _pending_skill != "":
+			for t in combat.skill_targets(u, _pending_skill):
+				_grid.draw_rect(Rect2(Vector2(t) * CELL, Vector2(CELL, CELL)).grow(-2), Color(0.9, 0.7, 0.2, 0.35))
+		else:
+			for t in combat.move_targets(u):
+				_grid.draw_rect(Rect2(Vector2(t) * CELL, Vector2(CELL, CELL)).grow(-2), Color(1, 1, 1, 0.10))
+			for t in combat.attack_targets(u):
+				_grid.draw_rect(Rect2(Vector2(t) * CELL, Vector2(CELL, CELL)).grow(-1), Color(0.9, 0.2, 0.15, 0.45))
+
+	for u in combat.units:
+		if not u.on_field():
+			if u.hp <= 0:
+				var dr := Rect2(Vector2(u.pos) * CELL, Vector2(CELL, CELL))
+				_grid.draw_line(dr.position + Vector2(10, 10), dr.end - Vector2(10, 10), Color(0.4, 0.1, 0.1), 3)
+				_grid.draw_line(dr.position + Vector2(CELL - 10, 10), dr.position + Vector2(10, CELL - 10), Color(0.4, 0.1, 0.1), 3)
+			continue
+		var c := (Vector2(u.pos) + Vector2(0.5, 0.5)) * CELL
+		if u == combat.current_unit():
+			_grid.draw_arc(c, CELL * 0.47, 0, TAU, 32, Color(1, 1, 1), 2.0)
+		_grid.draw_circle(c, CELL * 0.36, u.color)
+		_grid.draw_string(font, c + Vector2(-CELL * 0.4, 6), _unit_letter(u), HORIZONTAL_ALIGNMENT_CENTER, CELL * 0.8, 16, Color(0.05, 0.05, 0.05))
+		var frac := float(u.hp) / u.max_hp
+		var bar := Rect2(Vector2(u.pos) * CELL + Vector2(4, CELL - 6), Vector2(CELL - 8, 4))
+		_grid.draw_rect(bar, Color(0.2, 0, 0))
+		_grid.draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), Color(0.3, 0.85, 0.3) if u.team == "player" else Color(0.9, 0.3, 0.2))
+		if u.rooted > 0:
+			_grid.draw_rect(Rect2(Vector2(u.pos) * CELL, Vector2(CELL, CELL)).grow(-3), Color(0.6, 0.5, 0.9), false, 2.0)
+		if not u.stolen.is_empty():
+			_grid.draw_circle(c + Vector2(12, -12), 5, Color(1, 0.85, 0.2))
+
+	if _hover != CombatState.NO_TILE:
+		_grid.draw_rect(Rect2(Vector2(_hover) * CELL, Vector2(CELL, CELL)), Color(1, 1, 1, 0.5), false, 2.0)
+
+
+func _unit_letter(u) -> String:
+	if u.team == "player":
+		return "L" if u.kind == "leader" else u.weapon.substr(0, 1).to_upper()
+	return {"bandit": "b", "bandit_archer": "a", "cutpurse": "c"}.get(u.kind, "?")
+
+
+# --- Side panel --------------------------------------------------------------
+
+func _refresh() -> void:
+	if combat == null:
+		return
+	_grid.queue_redraw()
+	for child in _skill_box.get_children():
+		_skill_box.remove_child(child)
+		child.queue_free()
+
+	var lines: Array[String] = ["Round %d" % combat.round_number]
+	var u := combat.current_unit()
+	if combat.finished:
+		lines.append("")
+	elif combat.is_player_turn():
+		var weapon: Dictionary = combat.data.combat["weapons"][u.weapon]
+		lines.append("Your turn: %s (%s)" % [u.name, weapon["name"]])
+		lines.append("Health %d / %d   Energy %d / %d" % [u.hp, u.max_hp, u.energy, u.max_energy])
+		if u.rooted > 0:
+			lines.append("Pinned: cannot move (%d)" % u.rooted)
+		if u.guard_turns > 0:
+			lines.append("On guard (%d)" % u.guard_turns)
+		lines.append("")
+		lines.append("Click a red enemy to attack, a tile to step. Space: wait.")
+	else:
+		lines.append("%s is acting..." % u.name)
+	_hover_label.text = _hover_text()
+	_unit_info.text = "\n".join(lines)
+
+	if combat.is_player_turn():
+		var skills := combat.unit_skills(u)
+		for i in skills.size():
+			var sid: String = skills[i]
+			var s := combat.skill(sid)
+			var b := Button.new()
+			var block := combat.skill_block_reason(u, sid)
+			b.text = "%d. %s  (%d energy%s)" % [i + 1, s["name"], int(s["energy"]), "" if block == "" else ", " + block]
+			b.tooltip_text = s["description"]
+			b.disabled = block != ""
+			b.toggle_mode = true
+			b.button_pressed = _pending_skill == sid
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.pressed.connect(_select_skill.bind(sid))
+			_skill_box.add_child(b)
+		var w := Button.new()
+		w.text = "Wait (Space)"
+		w.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		w.pressed.connect(func(): _pending_skill = ""; combat.wait())
+		_skill_box.add_child(w)
+
+	if combat.finished:
+		_result_label.text = ("Victory! %d gold found." % combat.gold_reward) if combat.victory else "Defeat. Your leader has fallen."
+		_result_box.show()
+
+
+func _hover_text() -> String:
+	if _hover == CombatState.NO_TILE:
+		return ""
+	var o = combat.unit_at(_hover)
+	if o == null:
+		return ""
+	var text := "\n%s: %d / %d health" % [o.name, o.hp, o.max_hp]
+	if combat.is_player_turn() and o.team == "enemy":
+		text += ", %d%% to hit" % roundi(100 * combat.hit_chance(combat.current_unit(), o))
+	if not o.stolen.is_empty():
+		text += " (carrying stolen goods)"
+	return text
+
+
+func _on_logged(text: String) -> void:
+	_log.append_text(text + "\n")

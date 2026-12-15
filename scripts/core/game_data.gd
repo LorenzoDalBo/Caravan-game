@@ -12,6 +12,7 @@ var towns: Array[Dictionary] = []
 var towns_by_id: Dictionary = {}
 var routes: Array[Dictionary] = []
 var rules: Dictionary = {}
+var combat: Dictionary = {}               ## Contents of combat.json.
 
 
 static func load_default() -> GameData:
@@ -24,6 +25,7 @@ func load_from_dir(dir: String) -> void:
 	var goods_json: Dictionary = _read_json(dir.path_join("goods.json"))
 	var towns_json: Dictionary = _read_json(dir.path_join("towns.json"))
 	rules = _read_json(dir.path_join("rules.json"))
+	combat = _read_json(dir.path_join("combat.json"))
 
 	goods.clear()
 	goods_by_id.clear()
@@ -80,6 +82,14 @@ func neighbours(town_id: String) -> Dictionary:
 	return result
 
 
+## Danger of the road between two towns (0 = safe, 1 = deadly), or 0 if none.
+func route_danger(a: String, b: String) -> float:
+	for r in routes:
+		if (r["from"] == a and r["to"] == b) or (r["from"] == b and r["to"] == a):
+			return float(r.get("danger", 0.0))
+	return 0.0
+
+
 ## Returns a list of human-readable problems; empty when the data is consistent.
 func validate() -> Array[String]:
 	var problems: Array[String] = []
@@ -96,6 +106,19 @@ func validate() -> Array[String]:
 				problems.append("route references unknown town '%s'" % r[key])
 		if int(r.get("days", 0)) <= 0:
 			problems.append("route %s-%s must take at least 1 day" % [r["from"], r["to"]])
+	for wid in combat.get("weapons", {}):
+		for sid in combat["weapons"][wid]["skills"]:
+			if not combat.get("skills", {}).has(sid):
+				problems.append("weapon %s uses unknown skill '%s'" % [wid, sid])
+	for eid in combat.get("enemy_weights", {}):
+		if not combat.get("enemies", {}).has(eid):
+			problems.append("enemy_weights references unknown enemy '%s'" % eid)
+	for map_id in combat.get("maps", {}):
+		var rows: Array = combat["maps"][map_id]
+		for row in rows:
+			if row.length() != rows[0].length():
+				problems.append("map %s rows have different lengths" % map_id)
+				break
 	var start_town: String = rules.get("start", {}).get("town", "")
 	if not towns_by_id.has(start_town):
 		problems.append("rules.json start town '%s' does not exist" % start_town)

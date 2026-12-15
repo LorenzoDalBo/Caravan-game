@@ -4,55 +4,137 @@
       "id": "saltmere",
       "name": "Saltmere",
       "description": "A grey fishing port where the tide brings salt and the wind brings rumours.",
-      "map_position": [120, 360],
-      "produces": ["salt", "tallow"],
-      "consumes": ["iron", "timber"],
+      "map_position": [
+        120,
+        360
+      ],
+      "produces": [
+        "salt",
+        "tallow"
+      ],
+      "consumes": [
+        "iron",
+        "timber"
+      ],
       "ration_price_mod": 1.0
     },
     {
       "id": "greyhold",
       "name": "Greyhold",
       "description": "Mining town on the ridge. Smoke never clears from its forges.",
-      "map_position": [520, 110],
-      "produces": ["iron"],
-      "consumes": ["salt", "grain", "ale"],
+      "map_position": [
+        520,
+        110
+      ],
+      "produces": [
+        "iron"
+      ],
+      "consumes": [
+        "salt",
+        "grain",
+        "ale"
+      ],
       "ration_price_mod": 1.5
     },
     {
       "id": "ashford",
       "name": "Ashford",
       "description": "Built on the old battlefield. Its people still dig up arrowheads with the turnips.",
-      "map_position": [380, 300],
-      "produces": ["grain", "wool"],
-      "consumes": ["medicine", "tallow"],
+      "map_position": [
+        380,
+        300
+      ],
+      "produces": [
+        "grain",
+        "wool"
+      ],
+      "consumes": [
+        "medicine",
+        "tallow"
+      ],
       "ration_price_mod": 0.7
     },
     {
       "id": "pinewatch",
       "name": "Pinewatch",
       "description": "A palisade town deep in the black pine forest. Hunters, loggers and herbwives.",
-      "map_position": [700, 330],
-      "produces": ["timber", "medicine"],
-      "consumes": ["salt", "wool", "ale"],
+      "map_position": [
+        700,
+        330
+      ],
+      "produces": [
+        "timber",
+        "medicine"
+      ],
+      "consumes": [
+        "salt",
+        "wool",
+        "ale"
+      ],
       "ration_price_mod": 1.1
     },
     {
       "id": "vell_crossing",
       "name": "Vell Crossing",
       "description": "A free river city. Bridges, tolls, brewhouses and the merchant guild's ledgers.",
-      "map_position": [560, 500],
-      "produces": ["ale", "wool"],
-      "consumes": ["iron", "medicine", "grain"],
+      "map_position": [
+        560,
+        500
+      ],
+      "produces": [
+        "ale",
+        "wool"
+      ],
+      "consumes": [
+        "iron",
+        "medicine",
+        "grain"
+      ],
       "ration_price_mod": 0.9
     }
   ],
   "routes": [
-    { "from": "saltmere",  "to": "ashford",       "days": 3 },
-    { "from": "saltmere",  "to": "vell_crossing", "days": 5 },
-    { "from": "ashford",   "to": "greyhold",      "days": 3 },
-    { "from": "ashford",   "to": "vell_crossing", "days": 3 },
-    { "from": "ashford",   "to": "pinewatch",     "days": 4 },
-    { "from": "greyhold",  "to": "pinewatch",     "days": 4 },
-    { "from": "pinewatch", "to": "vell_crossing", "days": 3 }
+    {
+      "from": "saltmere",
+      "to": "ashford",
+      "days": 3,
+      "danger": 0.2
+    },
+    {
+      "from": "saltmere",
+      "to": "vell_crossing",
+      "days": 5,
+      "danger": 0.4
+    },
+    {
+      "from": "ashford",
+      "to": "greyhold",
+      "days": 3,
+      "danger": 0.3
+    },
+    {
+      "from": "ashford",
+      "to": "vell_crossing",
+      "days": 3,
+      "danger": 0.15
+    },
+    {
+      "from": "ashford",
+      "to": "pinewatch",
+      "days": 4,
+      "danger": 0.35
+    },
+    {
+      "from": "greyhold",
+      "to": "pinewatch",
+      "days": 4,
+      "danger": 0.5
+    },
+    {
+      "from": "pinewatch",
+      "to": "vell_crossing",
+      "days": 3,
+      "danger": 0.3
+    }
   ]
 }

@@ -16,7 +16,10 @@ var _travel_info: Label
 var _travel_button: Button
 var _notebook_grid: GridContainer
 var _caravan_info: Label
+var _crew_grid: GridContainer
+var _hire_row: HBoxContainer
 var _cargo_grid: GridContainer
+var _combat_screen: CombatScreen
 var _log: RichTextLabel
 var _game_over_panel: PanelContainer
 
@@ -35,20 +38,23 @@ func _on_new_run() -> void:
 	for line in s.log_lines:
 		_on_message(line)
 	_map.selected_town = ""
+	if _combat_screen != null:
+		_combat_screen.queue_free()
+		_combat_screen = null
 	_refresh()
 
 
 # --- Building the UI ---------------------------------------------------------
 
 func _build() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color(0.08, 0.07, 0.07)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
 	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 12)
 	add_child(margin)
@@ -137,16 +143,20 @@ func _build_caravan_tab() -> Control:
 	box.name = "Caravan"
 	_caravan_info = Label.new()
 	box.add_child(_caravan_info)
-	var row := HBoxContainer.new()
-	box.add_child(row)
-	var hire := Button.new()
-	hire.text = "Hire guard"
-	hire.pressed.connect(func(): Game.state.hire_guard())
-	row.add_child(hire)
-	var dismiss := Button.new()
-	dismiss.text = "Dismiss guard"
-	dismiss.pressed.connect(func(): Game.state.dismiss_guard())
-	row.add_child(dismiss)
+	var crew_title := Label.new()
+	crew_title.text = "\nCrew"
+	box.add_child(crew_title)
+	_crew_grid = GridContainer.new()
+	_crew_grid.columns = 4
+	_crew_grid.add_theme_constant_override("h_separation", 24)
+	box.add_child(_crew_grid)
+	_hire_row = HBoxContainer.new()
+	box.add_child(_hire_row)
+	for wid in Game.data.combat["weapons"]:
+		var hire := Button.new()
+		hire.text = "Hire %s guard" % Game.data.combat["weapons"][wid]["name"].to_lower()
+		hire.pressed.connect(func(): Game.state.hire_guard(wid))
+		_hire_row.add_child(hire)
 	var cargo_title := Label.new()
 	cargo_title.text = "\nCargo"
 	box.add_child(cargo_title)
@@ -159,7 +169,7 @@ func _build_caravan_tab() -> Control:
 
 func _build_game_over() -> void:
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	_game_over_panel = PanelContainer.new()
@@ -186,7 +196,7 @@ func _refresh() -> void:
 	var s: GameState = Game.state
 	var c := s.caravan
 	var food_days := c.rations() / maxi(1, c.daily_rations())
-	_status.text = "Day %d   |   %s   |   Gold %d   |   Load %d / %d kg   |   Rations %d (%d days)   |   Guards %d   |   Health %d" % [
+	_status.text = "Day %d   |   %s   |   Gold %d   |   Load %d / %d kg   |   Rations %d (%d days)   |   Guards %d   |   Your health %d" % [
 		s.day, s.data.town_name(s.current_town), c.gold, roundi(c.load_weight()), roundi(c.capacity()),
 		c.rations(), food_days, c.guards, c.leader_health]
 	_refresh_market()
@@ -258,10 +268,11 @@ func _refresh_travel() -> void:
 		text += check["message"]
 	else:
 		var days := s.travel_days(target)
+		var danger := s.data.route_danger(s.current_town, target)
 		var food := days * s.caravan.daily_rations()
 		var wages := days * s.caravan.daily_wages()
-		text += "Journey: %d days\nRations needed: %d (you have %d)\nWages: %d gold (you have %d)" % [
-			days, food, s.caravan.rations(), wages, s.caravan.gold]
+		text += "Journey: %d days\nRoad danger: %s\nRations needed: %d (you have %d)\nWages: %d gold (you have %d)" % [
+			days, _danger_word(danger), food, s.caravan.rations(), wages, s.caravan.gold]
 		if food > s.caravan.rations():
 			text += "\n\nWarning: not enough food. The crew will starve on the road."
 		if wages > s.caravan.gold:
@@ -273,11 +284,11 @@ func _refresh_travel() -> void:
 
 
 func _on_travel_pressed() -> void:
-	var target := _map.selected_town
-	if Game.state.travel(target)["ok"]:
-		_map.selected_town = ""
-		_tabs.current_tab = 0
-	_refresh()
+	var r := Game.state.travel(_map.selected_town)
+	if r["ok"]:
+		_handle_journey_result(r)
+	else:
+		_refresh()
 
 
 func _refresh_notebook() -> void:
@@ -313,10 +324,32 @@ func _refresh_caravan() -> void:
 	var s: GameState = Game.state
 	var c := s.caravan
 	var rules: Dictionary = s.data.rules["caravan"]
-	_caravan_info.text = "Leader health: %d / 100\nGuards: %d / %d  (hire %d gold, wage %d gold per day each)\nCrew eats %d rations per day. Daily wages: %d gold.\nWagon: %d / %d kg" % [
-		c.leader_health, c.guards, int(rules["max_guards"]), int(rules["guard_hire_cost"]),
+	_caravan_info.text = "Guards: %d / %d  (hire %d gold, wage %d gold per day each)\nCrew eats %d rations per day. Daily wages: %d gold.\nWagon: %d / %d kg" % [
+		c.guards, int(rules["max_guards"]), int(rules["guard_hire_cost"]),
 		int(rules["guard_daily_wage"]), c.daily_rations(), c.daily_wages(),
 		roundi(c.load_weight()), roundi(c.capacity())]
+	_clear(_crew_grid)
+	var weapons: Dictionary = s.data.combat["weapons"]
+	var weapon_ids: Array = weapons.keys()
+	for i in c.members.size():
+		var m: Dictionary = c.members[i]
+		_add_label(_crew_grid, m["name"] + (" (leader)" if m["leader"] else ""), COL_GOOD)
+		_add_label(_crew_grid, "Health %d / %d" % [m["hp"], m["max_hp"]], COL_GOOD if m["hp"] > m["max_hp"] / 2 else COL_DEAR)
+		var pick := OptionButton.new()
+		for wid in weapon_ids:
+			pick.add_item(weapons[wid]["name"])
+		pick.selected = weapon_ids.find(m["weapon"])
+		pick.item_selected.connect(func(idx): Game.state.set_weapon(i, weapon_ids[idx]))
+		_crew_grid.add_child(pick)
+		if m["leader"]:
+			_add_label(_crew_grid, "", COL_DIM)
+		else:
+			var dismiss := Button.new()
+			dismiss.text = "Dismiss"
+			dismiss.pressed.connect(func(): Game.state.dismiss_guard(i))
+			_crew_grid.add_child(dismiss)
+	for b in _hire_row.get_children():
+		b.disabled = c.guards >= int(rules["max_guards"]) or c.gold < int(rules["guard_hire_cost"]) or s.game_over
 	_clear(_cargo_grid)
 	for gid in s.data.market_good_ids():
 		var n: int = c.cargo[gid]
@@ -325,6 +358,40 @@ func _refresh_caravan() -> void:
 		_add_label(_cargo_grid, s.data.good_name(gid), COL_GOOD)
 		_add_label(_cargo_grid, "x%d" % n, COL_GOOD)
 		_add_label(_cargo_grid, "%d kg" % roundi(n * s.data.good_weight(gid)), COL_DIM)
+
+
+# --- Battles -------------------------------------------------------------------
+
+func _handle_journey_result(r: Dictionary) -> void:
+	if r.get("ambush", false) and Game.state.combat != null:
+		_open_combat()
+	else:
+		_map.selected_town = ""
+		_tabs.current_tab = 0
+		_refresh()
+
+
+func _open_combat() -> void:
+	_combat_screen = CombatScreen.new()
+	add_child(_combat_screen)
+	_combat_screen.setup(Game.state.combat)
+	_combat_screen.battle_closed.connect(_on_battle_closed)
+
+
+func _on_battle_closed() -> void:
+	_combat_screen.queue_free()
+	_combat_screen = null
+	_handle_journey_result(Game.state.finish_combat())
+
+
+func _danger_word(d: float) -> String:
+	if d < 0.2:
+		return "low"
+	if d < 0.35:
+		return "moderate"
+	if d < 0.45:
+		return "high"
+	return "deadly"
 
 
 func _on_message(text: String) -> void:

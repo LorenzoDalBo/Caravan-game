@@ -1,0 +1,88 @@
+{
+  "rules": {
+    "max_energy": 30,
+    "energy_regen_per_turn": 1,
+    "base_ambush_chance_per_day": 0.35,
+    "min_enemies": 2,
+    "max_enemies": 5,
+    "loot_steal_value": 120,
+    "archer_retreat_chance": 0.5,
+    "gold_per_bandit": [5, 20]
+  },
+  "crew": {
+    "leader": { "name": "Captain", "max_hp": 100, "accuracy": 0.8, "dodge": 0.1, "armor": 2, "initiative": 10, "weapon": "sword" },
+    "guard":  { "max_hp": 60, "accuracy": 0.75, "dodge": 0.08, "armor": 2, "initiative": 8 },
+    "guard_names": ["Aldric", "Brenna", "Corvin", "Dagny", "Edmar", "Fenna", "Garrick", "Hesk", "Ilse", "Jorund", "Kerra", "Lothar", "Maren", "Osric", "Runa", "Sten", "Tilde", "Ulfar", "Wenna", "Yorick"]
+  },
+  "weapons": {
+    "sword": {
+      "name": "Sword",
+      "range": 1,
+      "damage": [9, 14],
+      "accuracy_bonus": 0.05,
+      "skills": ["heavy_strike", "cleave", "lunge", "second_wind"]
+    },
+    "spear": {
+      "name": "Spear",
+      "range": 1,
+      "damage": [8, 13],
+      "accuracy_bonus": 0.0,
+      "skills": ["long_thrust", "shove", "guard_stance", "impale"]
+    },
+    "bow": {
+      "name": "Bow",
+      "range": 6,
+      "damage": [6, 11],
+      "accuracy_bonus": -0.05,
+      "skills": ["aimed_shot", "pinning_shot", "volley", "disengage"]
+    }
+  },
+  "skills": {
+    "heavy_strike": { "name": "Heavy Strike", "energy": 8,  "cooldown": 3, "kind": "attack", "range": 1, "damage_mult": 1.7, "description": "A slow, crushing blow." },
+    "cleave":       { "name": "Cleave",       "energy": 10, "cooldown": 4, "kind": "cleave", "range": 1, "damage_mult": 0.8, "description": "Hit every adjacent enemy." },
+    "lunge":        { "name": "Lunge",        "energy": 8,  "cooldown": 4, "kind": "lunge",  "range": 3, "damage_mult": 1.2, "description": "Dash up to 2 tiles to an enemy and strike it." },
+    "second_wind":  { "name": "Second Wind",  "energy": 10, "cooldown": 10, "kind": "heal",  "range": 0, "heal": 20, "description": "Catch your breath and recover health." },
+
+    "long_thrust":  { "name": "Long Thrust",  "energy": 6,  "cooldown": 2, "kind": "attack", "range": 2, "damage_mult": 1.2, "description": "Strike an enemy up to 2 tiles away." },
+    "shove":        { "name": "Shove",        "energy": 6,  "cooldown": 3, "kind": "push",   "range": 1, "damage_mult": 0.5, "description": "Push an adjacent enemy back one tile." },
+    "guard_stance": { "name": "Guard",        "energy": 6,  "cooldown": 4, "kind": "guard",  "range": 0, "turns": 2, "defense": 0.25, "description": "Raise dodge and armor for 2 turns." },
+    "impale":       { "name": "Impale",       "energy": 10, "cooldown": 5, "kind": "attack", "range": 2, "damage_mult": 1.6, "root_turns": 2, "description": "A deep thrust that pins the enemy in place." },
+
+    "aimed_shot":   { "name": "Aimed Shot",   "energy": 8,  "cooldown": 3, "kind": "attack", "range": 8, "damage_mult": 1.5, "accuracy_bonus": 0.2, "description": "A careful shot: longer range, more accurate." },
+    "pinning_shot": { "name": "Pinning Shot", "energy": 8,  "cooldown": 4, "kind": "attack", "range": 6, "damage_mult": 0.8, "root_turns": 2, "description": "Pin the target so it cannot move." },
+    "volley":       { "name": "Volley",       "energy": 12, "cooldown": 5, "kind": "area",   "range": 6, "damage_mult": 0.7, "radius": 1, "description": "Rain arrows on a tile and everything around it." },
+    "disengage":    { "name": "Disengage",    "energy": 6,  "cooldown": 4, "kind": "dash",   "range": 2, "description": "Leap up to 2 tiles to a free spot." }
+  },
+  "enemies": {
+    "bandit":        { "name": "Bandit",        "max_hp": 35, "damage": [6, 11], "range": 1, "accuracy": 0.7,  "dodge": 0.08, "armor": 1, "initiative": 8,  "ai": "melee",  "color": "#b0503c" },
+    "bandit_archer": { "name": "Bandit Archer", "max_hp": 25, "damage": [5, 9],  "range": 6, "accuracy": 0.65, "dodge": 0.1,  "armor": 0, "initiative": 9,  "ai": "ranged", "color": "#c08040" },
+    "cutpurse":      { "name": "Cutpurse",      "max_hp": 22, "damage": [3, 6],  "range": 1, "accuracy": 0.6,  "dodge": 0.2,  "armor": 0, "initiative": 12, "ai": "looter", "color": "#8a6aa8" }
+  },
+  "enemy_weights": { "bandit": 5, "bandit_archer": 3, "cutpurse": 2 },
+  "maps": {
+    "road": [
+      "EE....T.....T.EE",
+      "E..T........##.E",
+      "...........T....",
+      "..##............",
+      "........P.......",
+      "======PWWOP=====",
+      "=======WWO======",
+      ".......P........",
+      "...T.........#..",
+      "......##........",
+      "E.T.........T..E",
+      "EE......T.....EE"
+    ]
+  },
+  "map_legend": {
+    ".": "grass",
+    "=": "road",
+    "#": "rock",
+    "T": "tree",
+    "W": "wagon",
+    "O": "ox",
+    "P": "player_spawn",
+    "E": "enemy_spawn"
+  }
+}

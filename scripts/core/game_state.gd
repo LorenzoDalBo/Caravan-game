@@ -15,15 +15,26 @@ var markets: Dictionary = {}     ## town id -> Market
 var notebook: Dictionary = {}    ## town id -> {"day": int, "prices": {gid: {"buy": int, "sell": int}}}
 var log_lines: Array[String] = []
 var game_over: bool = false
+var rng := RandomNumberGenerator.new()
+var ambushes_enabled: bool = true
+## Trip in progress: {"from", "to", "days_left"}; empty when in a town.
+var journey: Dictionary = {}
+## Battle in progress, or null.
+var combat: CombatState = null
 
 
-func _init(p_data: GameData) -> void:
+func _init(p_data: GameData, seed_value: int = -1) -> void:
 	data = p_data
+	if seed_value >= 0:
+		rng.seed = seed_value
+	else:
+		rng.randomize()
 	var start: Dictionary = data.rules["start"]
 	current_town = start["town"]
 	caravan = Caravan.new(data)
 	caravan.gold = int(start["gold"])
-	caravan.guards = int(start["guards"])
+	for w in start.get("guard_weapons", []):
+		caravan.add_guard(w)
 	caravan.cargo[data.rations["id"]] = int(start["rations"])
 	for t in data.towns:
 		markets[t["id"]] = Market.new(data, t["id"])
@@ -55,6 +66,8 @@ func max_buyable(gid: String) -> int:
 func buy(gid: String, qty: int) -> Dictionary:
 	if game_over:
 		return _fail("The journey is over.")
+	if not journey.is_empty():
+		return _fail("There is no market on the road.")
 	if qty <= 0:
 		return _fail("Nothing to buy.")
 	var m := market()
@@ -75,6 +88,8 @@ func buy(gid: String, qty: int) -> Dictionary:
 func sell(gid: String, qty: int) -> Dictionary:
 	if game_over:
 		return _fail("The journey is over.")
+	if not journey.is_empty():
+		return _fail("There is no market on the road.")
 	if qty <= 0:
 		return _fail("Nothing to sell.")
 	if qty > caravan.cargo.get(gid, 0):
@@ -90,25 +105,45 @@ func sell(gid: String, qty: int) -> Dictionary:
 
 # --- Crew --------------------------------------------------------------------
 
-func hire_guard() -> Dictionary:
+func hire_guard(weapon: String = "sword") -> Dictionary:
 	if game_over:
 		return _fail("The journey is over.")
 	var rules: Dictionary = data.rules["caravan"]
+	if not journey.is_empty():
+		return _fail("There is no one to hire on the road.")
 	if caravan.guards >= int(rules["max_guards"]):
 		return _fail("The wagon cannot carry more guards.")
 	var cost := int(rules["guard_hire_cost"])
 	if caravan.gold < cost:
 		return _fail("Hiring a guard costs %d gold." % cost)
+	if not data.combat["weapons"].has(weapon):
+		return _fail("Unknown weapon.")
 	caravan.gold -= cost
-	caravan.guards += 1
-	return _ok("A new guard joins for %d gold." % cost)
+	var g := caravan.add_guard(weapon)
+	return _ok("%s joins as a %s guard for %d gold." % [g["name"], data.combat["weapons"][weapon]["name"].to_lower(), cost])
 
 
-func dismiss_guard() -> Dictionary:
+## Dismiss the guard at [param index] in caravan.members (default: the last one).
+func dismiss_guard(index: int = -1) -> Dictionary:
 	if caravan.guards <= 0:
 		return _fail("You have no guards.")
-	caravan.guards -= 1
-	return _ok("A guard collects their things and leaves.")
+	if index < 0:
+		index = caravan.members.size() - 1
+	if index == 0 or index >= caravan.members.size():
+		return _fail("No such guard.")
+	var guard_name: String = caravan.members[index]["name"]
+	caravan.remove_guard(index)
+	return _ok("%s collects their things and leaves." % guard_name)
+
+
+## Give a crew member another weapon (free while in town).
+func set_weapon(index: int, weapon: String) -> Dictionary:
+	if index < 0 or index >= caravan.members.size() or not data.combat["weapons"].has(weapon):
+		return _fail("Cannot change that weapon.")
+	if not journey.is_empty():
+		return _fail("You can only rearm in town.")
+	caravan.members[index]["weapon"] = weapon
+	return _ok("%s now fights with a %s." % [caravan.members[index]["name"], data.combat["weapons"][weapon]["name"].to_lower()])
 
 
 # --- Time and travel ---------------------------------------------------------
@@ -120,6 +155,8 @@ func travel_days(to_town: String) -> int:
 func can_travel(to_town: String) -> Dictionary:
 	if game_over:
 		return _fail("The journey is over.", false)
+	if not journey.is_empty():
+		return _fail("You are already on the road.", false)
 	if to_town == current_town:
 		return _fail("You are already here.", false)
 	if travel_days(to_town) < 0:
@@ -127,27 +164,87 @@ func can_travel(to_town: String) -> Dictionary:
 	return {"ok": true, "message": ""}
 
 
+## Start a journey. Returns {"ok", "message", "ambush"}; when "ambush" is true
+## a battle is waiting in [member combat] and the trip resumes with
+## [method finish_combat].
 func travel(to_town: String) -> Dictionary:
 	var check := can_travel(to_town)
 	if not check["ok"]:
 		_log(check["message"])
 		return check
 	var days := travel_days(to_town)
+	journey = {"from": current_town, "to": to_town, "days_left": days}
 	_log("You set out for %s (%d days)." % [data.town_name(to_town), days])
-	for i in days:
+	return _continue_journey()
+
+
+func _continue_journey() -> Dictionary:
+	var to_town: String = journey["to"]
+	while journey["days_left"] > 0:
 		_advance_day()
+		journey["days_left"] -= 1
 		if game_over:
+			journey = {}
 			changed.emit()
-			return {"ok": false, "message": "The caravan never reached %s." % data.town_name(to_town)}
+			return {"ok": false, "ambush": false, "message": "The caravan never reached %s." % data.town_name(to_town)}
+		if _roll_ambush():
+			var enemies := CombatState.roll_enemies(data, data.route_danger(journey["from"], to_town), rng)
+			combat = CombatState.new(data, caravan, enemies, rng)
+			_log("Day %d: bandits ambush the caravan on the road to %s!" % [day, data.town_name(to_town)])
+			changed.emit()
+			return {"ok": true, "ambush": true, "message": "Ambush!"}
+	journey = {}
 	current_town = to_town
 	_record_prices(current_town)
-	return _ok("Day %d. You arrive at %s." % [day, data.town_name(current_town)])
+	var r := _ok("Day %d. You arrive at %s." % [day, data.town_name(current_town)])
+	r["ambush"] = false
+	return r
+
+
+func _roll_ambush() -> bool:
+	if not ambushes_enabled:
+		return false
+	var danger := data.route_danger(journey["from"], journey["to"])
+	var chance := danger * float(data.combat["rules"]["base_ambush_chance_per_day"])
+	return rng.randf() < chance
+
+
+## Apply a finished battle to the caravan and continue the journey.
+func finish_combat() -> Dictionary:
+	if combat == null or not combat.finished:
+		return _fail("No finished battle.", false)
+	var c := combat
+	combat = null
+	# Write crew health back; remove fallen guards (highest index first).
+	var fallen: Array[int] = []
+	for u in c.units:
+		if u.team != "player":
+			continue
+		caravan.members[u.member_index]["hp"] = u.hp
+		if u.hp <= 0 and u.kind == "guard":
+			fallen.append(u.member_index)
+	fallen.sort()
+	fallen.reverse()
+	for i in fallen:
+		_log("%s died defending the caravan." % caravan.members[i]["name"])
+		caravan.remove_guard(i)
+	if not c.victory:
+		game_over = true
+		journey = {}
+		_log("Your journey ends on the road.")
+		changed.emit()
+		return {"ok": false, "ambush": false, "message": "The journey is over."}
+	caravan.gold += c.gold_reward
+	_log("The bandits are beaten. You find %d gold on them." % c.gold_reward)
+	return _continue_journey()
 
 
 ## Spend a day in town (lets prices recover; still costs food and wages).
 func wait_day() -> Dictionary:
 	if game_over:
 		return _fail("The journey is over.")
+	if not journey.is_empty():
+		return _fail("You are on the road.")
 	_advance_day()
 	if game_over:
 		changed.emit()
@@ -175,12 +272,18 @@ func _advance_day() -> void:
 	if caravan.cargo[rid] >= need:
 		caravan.cargo[rid] -= need
 		caravan.days_without_food = 0
-		caravan.leader_health = mini(100, caravan.leader_health + int(rules["fed_health_regen_per_day"]))
+		for m in caravan.members:
+			m["hp"] = mini(m["max_hp"], m["hp"] + int(rules["fed_health_regen_per_day"]))
 	else:
 		caravan.cargo[rid] = 0
 		caravan.days_without_food += 1
-		caravan.leader_health -= int(rules["starving_health_loss_per_day"])
 		_log("Day %d: there is not enough food. The crew goes hungry." % day)
+		for i in range(caravan.members.size() - 1, -1, -1):
+			var m: Dictionary = caravan.members[i]
+			m["hp"] = maxi(0, m["hp"] - int(rules["starving_health_loss_per_day"]))
+			if m["hp"] == 0 and not m["leader"]:
+				_log("Day %d: %s starves to death." % [day, m["name"]])
+				caravan.remove_guard(i)
 		if caravan.leader_health <= 0:
 			caravan.leader_health = 0
 			game_over = true

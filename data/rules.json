@@ -3,7 +3,9 @@
     "town": "ashford",
     "gold": 800,
     "rations": 20,
-    "guards": 1
+    "guard_weapons": [
+      "spear"
+    ]
   },
   "caravan": {
     "wagon_capacity": 300,
