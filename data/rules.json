@@ -1,0 +1,30 @@
+{
+  "start": {
+    "town": "ashford",
+    "gold": 800,
+    "rations": 20,
+    "guards": 1
+  },
+  "caravan": {
+    "wagon_capacity": 300,
+    "max_guards": 3,
+    "guard_hire_cost": 80,
+    "guard_daily_wage": 6,
+    "rations_per_person_per_day": 1,
+    "starving_health_loss_per_day": 20,
+    "fed_health_regen_per_day": 5
+  },
+  "market": {
+    "produced_price_mod": 0.6,
+    "consumed_price_mod": 1.6,
+    "neutral_price_mod": 1.0,
+    "produced_stock": 120,
+    "consumed_stock": 25,
+    "neutral_stock": 50,
+    "price_elasticity": 0.6,
+    "min_price_factor": 0.35,
+    "max_price_factor": 3.0,
+    "buy_sell_spread": 0.15,
+    "daily_restock_rate": 0.12
+  }
+}

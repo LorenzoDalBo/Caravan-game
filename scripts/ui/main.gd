@@ -1,0 +1,346 @@
+extends Control
+## Main screen of the trade prototype. Builds its UI in code:
+## a status bar, four tabs (Market, Map, Notebook, Caravan) and a log.
+
+const COL_GOOD := Color(0.92, 0.88, 0.8)
+const COL_DIM := Color(0.6, 0.56, 0.5)
+const COL_CHEAP := Color(0.55, 0.8, 0.5)
+const COL_DEAR := Color(0.9, 0.55, 0.4)
+
+var _status: Label
+var _tabs: TabContainer
+var _market_grid: GridContainer
+var _market_title: Label
+var _map: MapView
+var _travel_info: Label
+var _travel_button: Button
+var _notebook_grid: GridContainer
+var _caravan_info: Label
+var _cargo_grid: GridContainer
+var _log: RichTextLabel
+var _game_over_panel: PanelContainer
+
+
+func _ready() -> void:
+	_build()
+	Game.new_run_started.connect(_on_new_run)
+	_on_new_run()
+
+
+func _on_new_run() -> void:
+	var s: GameState = Game.state
+	s.changed.connect(_refresh)
+	s.message_logged.connect(_on_message)
+	_log.clear()
+	for line in s.log_lines:
+		_on_message(line)
+	_map.selected_town = ""
+	_refresh()
+
+
+# --- Building the UI ---------------------------------------------------------
+
+func _build() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color(0.08, 0.07, 0.07)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 12)
+	add_child(margin)
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 8)
+	margin.add_child(root)
+
+	_status = Label.new()
+	_status.add_theme_font_size_override("font_size", 17)
+	root.add_child(_status)
+
+	_tabs = TabContainer.new()
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(_tabs)
+	_tabs.add_child(_build_market_tab())
+	_tabs.add_child(_build_map_tab())
+	_tabs.add_child(_build_notebook_tab())
+	_tabs.add_child(_build_caravan_tab())
+	_tabs.tab_changed.connect(func(_i): _refresh())
+
+	_log = RichTextLabel.new()
+	_log.custom_minimum_size = Vector2(0, 110)
+	_log.scroll_following = true
+	_log.add_theme_color_override("default_color", COL_DIM)
+	root.add_child(_log)
+
+	_build_game_over()
+
+
+func _build_market_tab() -> Control:
+	var box := VBoxContainer.new()
+	box.name = "Market"
+	_market_title = Label.new()
+	_market_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_market_title)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
+	_market_grid = GridContainer.new()
+	_market_grid.columns = 13
+	_market_grid.add_theme_constant_override("h_separation", 10)
+	_market_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_market_grid)
+	var wait := Button.new()
+	wait.text = "Wait one day in town"
+	wait.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	wait.pressed.connect(func(): Game.state.wait_day())
+	box.add_child(wait)
+	return box
+
+
+func _build_map_tab() -> Control:
+	var box := HBoxContainer.new()
+	box.name = "Map"
+	_map = MapView.new()
+	_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map.town_selected.connect(func(_id): _refresh_travel())
+	box.add_child(_map)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(300, 0)
+	box.add_child(side)
+	_travel_info = Label.new()
+	_travel_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_travel_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(_travel_info)
+	_travel_button = Button.new()
+	_travel_button.text = "Set out"
+	_travel_button.pressed.connect(_on_travel_pressed)
+	side.add_child(_travel_button)
+	return box
+
+
+func _build_notebook_tab() -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.name = "Price notebook"
+	_notebook_grid = GridContainer.new()
+	_notebook_grid.add_theme_constant_override("h_separation", 18)
+	scroll.add_child(_notebook_grid)
+	return scroll
+
+
+func _build_caravan_tab() -> Control:
+	var box := VBoxContainer.new()
+	box.name = "Caravan"
+	_caravan_info = Label.new()
+	box.add_child(_caravan_info)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var hire := Button.new()
+	hire.text = "Hire guard"
+	hire.pressed.connect(func(): Game.state.hire_guard())
+	row.add_child(hire)
+	var dismiss := Button.new()
+	dismiss.text = "Dismiss guard"
+	dismiss.pressed.connect(func(): Game.state.dismiss_guard())
+	row.add_child(dismiss)
+	var cargo_title := Label.new()
+	cargo_title.text = "\nCargo"
+	box.add_child(cargo_title)
+	_cargo_grid = GridContainer.new()
+	_cargo_grid.columns = 3
+	_cargo_grid.add_theme_constant_override("h_separation", 24)
+	box.add_child(_cargo_grid)
+	return box
+
+
+func _build_game_over() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	_game_over_panel = PanelContainer.new()
+	_game_over_panel.custom_minimum_size = Vector2(420, 160)
+	center.add_child(_game_over_panel)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_game_over_panel.add_child(box)
+	var label := Label.new()
+	label.text = "Your journey has ended."
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 22)
+	box.add_child(label)
+	var again := Button.new()
+	again.text = "Start a new journey"
+	again.pressed.connect(func(): Game.new_game())
+	box.add_child(again)
+	_game_over_panel.hide()
+
+
+# --- Refreshing --------------------------------------------------------------
+
+func _refresh() -> void:
+	var s: GameState = Game.state
+	var c := s.caravan
+	var food_days := c.rations() / maxi(1, c.daily_rations())
+	_status.text = "Day %d   |   %s   |   Gold %d   |   Load %d / %d kg   |   Rations %d (%d days)   |   Guards %d   |   Health %d" % [
+		s.day, s.data.town_name(s.current_town), c.gold, roundi(c.load_weight()), roundi(c.capacity()),
+		c.rations(), food_days, c.guards, c.leader_health]
+	_refresh_market()
+	_refresh_travel()
+	_map.queue_redraw()
+	_refresh_notebook()
+	_refresh_caravan()
+	_game_over_panel.visible = s.game_over
+
+
+func _refresh_market() -> void:
+	var s: GameState = Game.state
+	var town: Dictionary = s.data.towns_by_id[s.current_town]
+	_market_title.text = "%s market. %s" % [town["name"], town["description"]]
+	_clear(_market_grid)
+	for h in ["Good", "", "kg", "Stock", "Buy", "Sell", "Carried", "", "", "", "", "", ""]:
+		_add_label(_market_grid, h, COL_DIM)
+	var m := s.market()
+	for gid in s.data.market_good_ids():
+		var tag := ""
+		var tag_col := COL_DIM
+		if gid in town.get("produces", []):
+			tag = "local"
+			tag_col = COL_CHEAP
+		elif gid in town.get("consumes", []):
+			tag = "in demand"
+			tag_col = COL_DEAR
+		_add_label(_market_grid, s.data.good_name(gid), COL_GOOD)
+		_add_label(_market_grid, tag, tag_col)
+		_add_label(_market_grid, str(s.data.good_weight(gid)), COL_DIM)
+		_add_label(_market_grid, str(m.available(gid)), COL_DIM)
+		_add_label(_market_grid, str(m.buy_price(gid)), COL_GOOD)
+		_add_label(_market_grid, str(m.sell_price(gid)), COL_GOOD)
+		var carried: int = s.caravan.cargo[gid]
+		_add_label(_market_grid, str(carried), COL_GOOD)
+		var max_buy := s.max_buyable(gid)
+		_add_trade_button("Buy 1", gid, 1, true, max_buy >= 1)
+		_add_trade_button("Buy 10", gid, 10, true, max_buy >= 10)
+		_add_trade_button("Buy max", gid, max_buy, true, max_buy >= 1)
+		_add_trade_button("Sell 1", gid, 1, false, carried >= 1)
+		_add_trade_button("Sell 10", gid, 10, false, carried >= 10)
+		_add_trade_button("Sell all", gid, carried, false, carried >= 1)
+
+
+func _add_trade_button(text: String, gid: String, qty: int, buying: bool, enabled: bool) -> void:
+	var b := Button.new()
+	b.text = text
+	b.disabled = not enabled or Game.state.game_over
+	if buying:
+		b.tooltip_text = "Costs %d gold" % Game.state.market().quote_buy(gid, qty)
+		b.pressed.connect(func(): Game.state.buy(gid, qty))
+	else:
+		b.tooltip_text = "Earns %d gold" % Game.state.market().quote_sell(gid, qty)
+		b.pressed.connect(func(): Game.state.sell(gid, qty))
+	_market_grid.add_child(b)
+
+
+func _refresh_travel() -> void:
+	var s: GameState = Game.state
+	var target := _map.selected_town
+	if target == "" or target == s.current_town:
+		_travel_info.text = "You are in %s.\n\nClick a town connected by a highlighted road to plan a journey." % s.data.town_name(s.current_town)
+		_travel_button.disabled = true
+		return
+	var town: Dictionary = s.data.towns_by_id[target]
+	var check := s.can_travel(target)
+	var text := "%s\n%s\n\n" % [town["name"], town["description"]]
+	if not check["ok"]:
+		text += check["message"]
+	else:
+		var days := s.travel_days(target)
+		var food := days * s.caravan.daily_rations()
+		var wages := days * s.caravan.daily_wages()
+		text += "Journey: %d days\nRations needed: %d (you have %d)\nWages: %d gold (you have %d)" % [
+			days, food, s.caravan.rations(), wages, s.caravan.gold]
+		if food > s.caravan.rations():
+			text += "\n\nWarning: not enough food. The crew will starve on the road."
+		if wages > s.caravan.gold:
+			text += "\n\nWarning: you cannot pay every guard. Unpaid guards will leave."
+	var seen: Dictionary = s.notebook.get(target, {})
+	text += "\n\nPrices: " + ("last seen on day %d (see notebook)." % seen["day"] if not seen.is_empty() else "unknown.")
+	_travel_info.text = text
+	_travel_button.disabled = not check["ok"]
+
+
+func _on_travel_pressed() -> void:
+	var target := _map.selected_town
+	if Game.state.travel(target)["ok"]:
+		_map.selected_town = ""
+		_tabs.current_tab = 0
+	_refresh()
+
+
+func _refresh_notebook() -> void:
+	var s: GameState = Game.state
+	var ids := s.data.market_good_ids()
+	_clear(_notebook_grid)
+	_notebook_grid.columns = 2 + ids.size()
+	_add_label(_notebook_grid, "Town", COL_DIM)
+	_add_label(_notebook_grid, "Seen", COL_DIM)
+	for gid in ids:
+		_add_label(_notebook_grid, s.data.good_name(gid), COL_DIM)
+	for t in s.data.towns:
+		var id: String = t["id"]
+		_add_label(_notebook_grid, t["name"], COL_GOOD)
+		var entry: Dictionary = s.notebook.get(id, {})
+		if entry.is_empty():
+			_add_label(_notebook_grid, "never", COL_DIM)
+			for gid in ids:
+				_add_label(_notebook_grid, "?", COL_DIM)
+			continue
+		var age: int = s.day - int(entry["day"])
+		_add_label(_notebook_grid, "today" if age == 0 else "%d d ago" % age, COL_DIM)
+		for gid in ids:
+			var p: Dictionary = entry["prices"][gid]
+			_add_label(_notebook_grid, "%d / %d" % [p["buy"], p["sell"]], COL_GOOD)
+	var note := Label.new()
+	note.text = "Buy / sell"
+	note.add_theme_color_override("font_color", COL_DIM)
+	_notebook_grid.add_child(note)
+
+
+func _refresh_caravan() -> void:
+	var s: GameState = Game.state
+	var c := s.caravan
+	var rules: Dictionary = s.data.rules["caravan"]
+	_caravan_info.text = "Leader health: %d / 100\nGuards: %d / %d  (hire %d gold, wage %d gold per day each)\nCrew eats %d rations per day. Daily wages: %d gold.\nWagon: %d / %d kg" % [
+		c.leader_health, c.guards, int(rules["max_guards"]), int(rules["guard_hire_cost"]),
+		int(rules["guard_daily_wage"]), c.daily_rations(), c.daily_wages(),
+		roundi(c.load_weight()), roundi(c.capacity())]
+	_clear(_cargo_grid)
+	for gid in s.data.market_good_ids():
+		var n: int = c.cargo[gid]
+		if n <= 0:
+			continue
+		_add_label(_cargo_grid, s.data.good_name(gid), COL_GOOD)
+		_add_label(_cargo_grid, "x%d" % n, COL_GOOD)
+		_add_label(_cargo_grid, "%d kg" % roundi(n * s.data.good_weight(gid)), COL_DIM)
+
+
+func _on_message(text: String) -> void:
+	_log.append_text(text + "\n")
+
+
+# --- Helpers -----------------------------------------------------------------
+
+func _clear(node: Node) -> void:
+	for child in node.get_children():
+		node.remove_child(child)
+		child.queue_free()
+
+
+func _add_label(parent: Node, text: String, color: Color) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_color_override("font_color", color)
+	parent.add_child(l)
