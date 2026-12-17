@@ -60,6 +60,11 @@ func _init() -> void:
 		"test_supply_contract_needs_goods",
 		"test_missed_deadline_costs_reputation",
 		"test_trusted_contracts_need_reputation",
+		"test_event_data_valid",
+		"test_event_interrupts_and_resumes_travel",
+		"test_every_event_choice_resolves",
+		"test_save_and_load_round_trip",
+		"test_cannot_save_on_the_road",
 	]
 	for t in tests:
 		_current = t
@@ -78,6 +83,7 @@ func _check(cond: bool, what: String) -> void:
 func _new_state() -> GameState:
 	var s := GameState.new(GameData.load_default(), 1)
 	s.ambushes_enabled = false
+	s.events_enabled = false
 	return s
 
 
@@ -809,3 +815,87 @@ func test_trusted_contracts_need_reputation() -> void:
 				return
 		s.contract_offers.clear()
 	_check(false, "no trusted contract was ever offered")
+
+
+# --- Phase 4: road events ------------------------------------------------------------
+
+func test_event_data_valid() -> void:
+	var d := GameData.load_default()
+	_check(d.events["events"].size() >= 10, "at least ten events")
+	for e in d.events["events"]:
+		_check(e.has("title") and e.has("text") and not e["choices"].is_empty(), "event %s is complete" % e["id"])
+
+
+func _force_event(s: GameState, id: String) -> void:
+	for e in s.data.events["events"]:
+		if e["id"] == id:
+			s.pending_event = e
+
+
+func test_event_interrupts_and_resumes_travel() -> void:
+	var s := _new_state()
+	s.events_enabled = true
+	s.data.events["rules"]["chance_per_day"] = 100.0
+	var r := s.travel("pinewatch")
+	_check(r.get("event", false) and not s.pending_event.is_empty(), "an event stops the trip")
+	s.data.events["rules"]["chance_per_day"] = 0.0
+	_force_event(s, "storm")
+	var r2 := s.resolve_event(0)   # wait it out: 1 day delay
+	_check(r2.has("event_text") and s.pending_event.is_empty(), "choice resolved with text")
+	_check(s.current_town == "pinewatch" and s.day == 6, "trip resumed with a 1-day delay")
+
+
+func test_every_event_choice_resolves() -> void:
+	var d := GameData.load_default()
+	for e in d.events["events"]:
+		for i in e["choices"].size():
+			var s := _new_state()
+			s.caravan.gold = 1000
+			s.caravan.cargo["medicine"] = 5
+			s.caravan.cargo["ale"] = 5
+			s.caravan.cargo["rations"] = 50
+			s.journey = {"from": "ashford", "to": "pinewatch", "days_left": 2}
+			_force_event(s, e["id"])
+			_check(s.choice_block_reason(i) == "", "%s choice %d affordable" % [e["id"], i])
+			var r := s.resolve_event(i)
+			_check(r.has("event_text"), "%s choice %d resolves" % [e["id"], i])
+			if r.get("ambush", false):
+				_check(s.combat != null, "%s choice %d starts a battle" % [e["id"], i])
+
+
+# --- Saving ------------------------------------------------------------------------------
+
+func test_save_and_load_round_trip() -> void:
+	var s := _new_state()
+	s.caravan.gold = 5000
+	s.buy("iron", 12)
+	s.hire_guard("bow")
+	s.caravan.members[1]["wounds"]["arms"] = 2
+	s.caravan.members[1]["morale"] = 33
+	s.change_reputation("ashford", 25)
+	var i := _contract(s, "haul")
+	s.accept_contract(i)
+	s.travel("greyhold")
+	s.wait_day()
+	var text := s.to_json()
+	var t := GameState.from_json(s.data, text)
+	_check(t != null, "save parses")
+	_check(t.day == s.day and t.current_town == s.current_town, "day and town")
+	_check(t.caravan.gold == s.caravan.gold and t.caravan.cargo["iron"] == 12, "gold and cargo")
+	_check(t.caravan.members.size() == s.caravan.members.size(), "crew")
+	_check(t.caravan.members[1]["wounds"] == s.caravan.members[1]["wounds"] and t.caravan.members[1]["morale"] == s.caravan.members[1]["morale"], "wounds and morale")
+	_check(typeof(t.caravan.members[1]["hp"]) == TYPE_INT, "numbers come back as ints")
+	_check(t.get_reputation("ashford") == 25 and t.market().reputation_bonus == s.market().reputation_bonus, "reputation")
+	_check(t.contracts.size() == 1 and is_equal_approx(t.caravan.sealed_cargo_kg, s.caravan.sealed_cargo_kg), "contracts")
+	_check(t.market().buy_price("salt") == s.market().buy_price("salt"), "market prices")
+	_check(t.rng.state == s.rng.state, "random state")
+	_check(t.to_json() == text, "saving again gives the same file")
+
+
+func test_cannot_save_on_the_road() -> void:
+	var s := _new_state()
+	s.ambushes_enabled = true
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 100.0
+	s.travel("pinewatch")
+	_check(not s.can_save(), "no saving mid-battle")
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 0.35

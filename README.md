@@ -22,6 +22,20 @@ one before you can leave town. Hits can wound the head (less energy), torso (ble
 arms (less accuracy) or legs (less dodge, stumbling). Wounds heal slowly while the
 crew eats, or one level at a time with a unit of medicine.
 
+**Phase 4: depth.**
+- *Leader mode*: control only the leader while guards follow standing orders (attack,
+  follow, protect the cargo, keep distance, retreat if wounded). Switch modes any time
+  with Tab; changing an order mid-battle uses the leader's turn.
+- *Crew traits and morale*: steady, coward, glutton, veteran, devout or hothead. Morale
+  rises in town and with ale, falls with hunger, battles and deaths; low morale means
+  ignored orders, panic when hurt and desertion. Each town has recruits for hire.
+- *Contracts and reputation*: haul sealed crates or supply wanted goods by a deadline.
+  Reputation per town comes from contracts and from selling what a town needs, and gives
+  better prices and access to trusted contracts.
+- *Road events*: twelve written events with choices (tolls, storms, a sick traveller,
+  a deserter, wolf tracks...). Some lead to battles.
+- *Saving*: Save / Load buttons (in town only) and an autosave on every arrival.
+
 Free mode: no win condition. The run ends if the leader dies, in battle or of hunger.
 
 ## Requirements
@@ -40,7 +54,9 @@ Open the folder in Godot (Import > select `project.godot`) and press F5.
   Every day the crew eats one ration each and every guard is paid. Unpaid guards leave;
   without food the leader loses health.
 - **Price notebook**: last buy / sell prices you saw in each town, and how old they are.
-- **Caravan**: oxen (buy and sell), crew health, wounds (treat with medicine) and weapons (change weapons freely in town), hire a sword,
+- **Contracts**: offers in town, your active contracts (Deliver at the destination) and reputation.
+- **Caravan**: oxen (buy and sell), crew trait, health, morale, wounds (treat with medicine),
+  weapon and Leader-mode order; share ale; recruits for hire (change weapons freely in town), hire a sword,
   spear or bow guard, dismiss guards, see the cargo. Crew heal a little each day they eat.
 - **Battle**: click a red-highlighted enemy to attack, any tile to step toward it.
   Keys 1 to 4 (or the buttons) pick a skill, then click a yellow tile to aim it;
@@ -53,7 +69,8 @@ Open the folder in Godot (Import > select `project.godot`) and press F5.
 | `data/goods.json` | Trade goods and rations: name, weight (kg), base price |
 | `data/towns.json` | Towns (what they produce and consume, map position) and roads (days) |
 | `data/rules.json` | Starting conditions, caravan costs and market tuning |
-| `data/combat.json` | Crew stats, weapons, skills, enemies, ambush rules and the battle map |
+| `data/combat.json` | Crew, traits, morale, weapons, skills, enemies, oxen, wounds, ambush types and battle maps |
+| `data/events.json` | Road events and their choices (effects are documented in the file) |
 | `scripts/core/` | Game logic with no nodes (`GameData`, `Market`, `Caravan`, `GameState`, `CombatState`) |
 | `scripts/game.gd` | Autoload `Game`: owns the data and the current run |
 | `scripts/ui/` | Main screen, map drawing and battle screen |

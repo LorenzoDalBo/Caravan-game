@@ -25,6 +25,8 @@ var _sell_ox: Button
 var _cargo_grid: GridContainer
 var _combat_screen: CombatScreen
 var _contracts_box: VBoxContainer
+var _event_layer: Control
+var _event_box: VBoxContainer
 var _log: RichTextLabel
 var _game_over_panel: PanelContainer
 
@@ -46,6 +48,8 @@ func _on_new_run() -> void:
 	if _combat_screen != null:
 		_combat_screen.queue_free()
 		_combat_screen = null
+	if _event_layer != null:
+		_event_layer.hide()
 	_refresh()
 
 
@@ -68,9 +72,17 @@ func _build() -> void:
 	root.add_theme_constant_override("separation", 8)
 	margin.add_child(root)
 
+	var top := HBoxContainer.new()
+	root.add_child(top)
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 17)
-	root.add_child(_status)
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_status)
+	for spec in [["Save", _on_save], ["Load", _on_load], ["New game", func(): Game.new_game()]]:
+		var b := Button.new()
+		b.text = spec[0]
+		b.pressed.connect(spec[1])
+		top.add_child(b)
 
 	_tabs = TabContainer.new()
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -89,6 +101,7 @@ func _build() -> void:
 	root.add_child(_log)
 
 	_build_game_over()
+	_build_event_panel()
 
 
 func _build_market_tab() -> Control:
@@ -273,7 +286,7 @@ func _refresh() -> void:
 	var s: GameState = Game.state
 	var c := s.caravan
 	var food_days := c.rations() / maxi(1, c.daily_rations())
-	_status.text = "Day %d   |   %s   |   Gold %d   |   Load %d / %d kg   |   Rations %d (%d days)   |   Oxen %d   |   Guards %d   |   Your health %d" % [
+	_status.text = "Day %d  |  %s  |  Gold %d  |  Load %d / %d kg  |  Rations %d (%d days)  |  Oxen %d  |  Guards %d  |  Your health %d" % [
 		s.day, s.data.town_name(s.current_town), c.gold, roundi(c.load_weight()), roundi(c.capacity()),
 		c.rations(), food_days, c.oxen, c.guards, c.leader_health]
 	_refresh_market()
@@ -499,13 +512,98 @@ func _refresh_caravan() -> void:
 
 # --- Battles -------------------------------------------------------------------
 
+func _on_save() -> void:
+	if Game.save_game():
+		Game.state.message_logged.emit("Game saved.")
+	else:
+		Game.state.message_logged.emit("You can only save in town.")
+
+
+func _on_load() -> void:
+	if not Game.load_game():
+		Game.state.message_logged.emit("There is no saved game.")
+
+
 func _handle_journey_result(r: Dictionary) -> void:
-	if r.get("ambush", false) and Game.state.combat != null:
+	if r.get("event", false) and not Game.state.pending_event.is_empty():
+		_show_event()
+	elif r.get("ambush", false) and Game.state.combat != null:
 		_open_combat()
 	else:
 		_map.selected_town = ""
 		_tabs.current_tab = 0
+		if Game.state.can_save() and not Game.state.game_over:
+			Game.save_game()   # autosave on arrival
 		_refresh()
+
+
+# --- Road events -----------------------------------------------------------------
+
+func _build_event_panel() -> void:
+	_event_layer = ColorRect.new()
+	_event_layer.color = Color(0, 0, 0, 0.6)
+	_event_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_event_layer)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_event_layer.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(620, 0)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.13, 0.11, 0.10)
+	style.border_color = Color(0.55, 0.45, 0.3)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 18)
+	panel.add_child(margin)
+	_event_box = VBoxContainer.new()
+	_event_box.add_theme_constant_override("separation", 10)
+	margin.add_child(_event_box)
+	_event_layer.hide()
+
+
+func _show_event() -> void:
+	var s: GameState = Game.state
+	var e: Dictionary = s.pending_event
+	_clear(_event_box)
+	var title := Label.new()
+	title.text = e["title"]
+	title.add_theme_font_size_override("font_size", 22)
+	_event_box.add_child(title)
+	var body := Label.new()
+	body.text = e["text"]
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(580, 0)
+	_event_box.add_child(body)
+	for i in e["choices"].size():
+		var b := Button.new()
+		var block := s.choice_block_reason(i)
+		b.text = e["choices"][i]["text"] + ("" if block == "" else "  (%s)" % block)
+		b.disabled = block != ""
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(_on_event_choice.bind(i))
+		_event_box.add_child(b)
+	_event_layer.show()
+
+
+func _on_event_choice(index: int) -> void:
+	var r := Game.state.resolve_event(index)
+	_clear(_event_box)
+	var body := Label.new()
+	body.text = r.get("event_text", "")
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(580, 0)
+	_event_box.add_child(body)
+	var cont := Button.new()
+	cont.text = "Continue"
+	cont.pressed.connect(func():
+		_event_layer.hide()
+		_handle_journey_result(r))
+	_event_box.add_child(cont)
 
 
 func _open_combat() -> void:

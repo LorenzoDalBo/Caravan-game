@@ -26,8 +26,10 @@ func _find(node, script_suffix: String):
 
 func _run(main) -> void:
 	var game = root.get_node("Game")
-	await _shot("1_market")
+	await process_frame
+	game.new_game()
 	game.state.rng.seed = 11
+	await _shot("1_market")
 	game.state.buy("wool", 20)
 	game.state.buy("rations", 10)
 	game.state.hire_guard("bow")
@@ -42,6 +44,7 @@ func _run(main) -> void:
 	# Force an ambush on the way.
 	game.data.combat["rules"]["base_ambush_chance_per_day"] = 100.0
 	main._on_travel_pressed()
+	game.state.ambushes_enabled = false
 	game.data.combat["rules"]["base_ambush_chance_per_day"] = 0.35
 	var screen = _find(main, "combat_screen.gd")
 	if screen == null:
@@ -78,6 +81,19 @@ func _run(main) -> void:
 	await _shot("6_combat_end")
 	screen.battle_closed.emit()
 	await _shot("7_after_battle")
+	# A road event.
+	game.state.events_enabled = true
+	game.data.events["rules"]["chance_per_day"] = 100.0
+	map.selected_town = "vell_crossing"
+	main._on_travel_pressed()
+	game.data.events["rules"]["chance_per_day"] = 0.15
+	await _shot("8_event")
+	main._on_event_choice(0)
+	await _shot("9_event_result")
+	var layer = main._event_layer
+	layer.hide()
+	tabs.current_tab = 4
+	await _shot("10_contracts")
 	quit()
 
 

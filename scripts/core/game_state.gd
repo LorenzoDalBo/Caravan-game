@@ -31,6 +31,9 @@ var _demand_sales: Dictionary = {}    ## town id -> units of wanted goods sold (
 var contract_offers: Dictionary = {}  ## town id -> {"day": int, "list": [contract]}
 var contracts: Array = []             ## accepted contracts
 var _next_contract_id: int = 1
+## Road event waiting for the player's choice, or empty.
+var pending_event: Dictionary = {}
+var events_enabled: bool = true
 
 
 func _init(p_data: GameData, seed_value: int = -1) -> void:
@@ -289,12 +292,140 @@ func _continue_journey() -> Dictionary:
 			_log("Day %d: ambushed on the road to %s!" % [day, data.town_name(to_town)])
 			changed.emit()
 			return {"ok": true, "ambush": true, "message": "Ambush!"}
+		if journey["days_left"] > 0 and _roll_event():
+			changed.emit()
+			return {"ok": true, "ambush": false, "event": true, "message": pending_event["title"]}
 	journey = {}
 	current_town = to_town
 	_record_prices(current_town)
 	var r := _ok("Day %d. You arrive at %s." % [day, data.town_name(current_town)])
 	r["ambush"] = false
 	return r
+
+
+func _roll_event() -> bool:
+	if not events_enabled or data.events.is_empty():
+		return false
+	if rng.randf() >= float(data.events["rules"]["chance_per_day"]):
+		return false
+	var terrain := data.route_terrain(journey["from"], journey["to"])
+	var weights := {}
+	for e in data.events["events"]:
+		if e.has("terrain") and not (terrain in e["terrain"]):
+			continue
+		weights[e["id"]] = int(e.get("weight", 1))
+	if weights.is_empty():
+		return false
+	var id := CombatState._weighted_pick(weights, rng)
+	for e in data.events["events"]:
+		if e["id"] == id:
+			pending_event = e
+	_log("Day %d: %s." % [day, pending_event["title"]])
+	return true
+
+
+## Why the event choice can't be taken, or "" if it can.
+func choice_block_reason(index: int) -> String:
+	var choice: Dictionary = pending_event["choices"][index]
+	var req: Dictionary = choice.get("requires", {})
+	if caravan.gold < int(req.get("gold", 0)):
+		return "Needs %d gold" % int(req["gold"])
+	if caravan.rations() < int(req.get("rations", 0)):
+		return "Needs %d rations" % int(req["rations"])
+	for gid in req.get("good", {}):
+		if caravan.cargo.get(gid, 0) < int(req["good"][gid]):
+			return "Needs %d %s" % [int(req["good"][gid]), data.good_name(gid)]
+	return ""
+
+
+## Apply the player's choice for the pending event, then continue the trip.
+## The result also carries "event_text" describing what happened.
+func resolve_event(index: int) -> Dictionary:
+	if pending_event.is_empty() or index < 0 or index >= pending_event["choices"].size():
+		return _fail("No such choice.", false)
+	if choice_block_reason(index) != "":
+		return _fail(choice_block_reason(index), false)
+	var choice: Dictionary = pending_event["choices"][index]
+	pending_event = {}
+	var effects: Dictionary = choice.get("effects", {})
+	var text: String = choice.get("result", "")
+	if choice.has("chance") and rng.randf() >= float(choice["chance"]):
+		effects = choice.get("fail", {})
+		text = choice.get("fail_text", text)
+	_log(text)
+	var start_ambush := _apply_effects(effects)
+	var r: Dictionary
+	if start_ambush != "":
+		var terrain := data.route_terrain(journey["from"], journey["to"])
+		var danger := data.route_danger(journey["from"], journey["to"])
+		var enemies := CombatState.roll_enemies(data, danger, rng, start_ambush)
+		combat = CombatState.new(data, caravan, enemies, rng, terrain, data.combat["ambushes"][start_ambush]["intro"], rng.randf() < 0.5)
+		combat.control_mode = control_mode
+		changed.emit()
+		r = {"ok": true, "ambush": true, "message": "Ambush!"}
+	elif game_over:
+		r = {"ok": false, "ambush": false, "message": "The journey is over."}
+	else:
+		r = _continue_journey()
+	r["event_text"] = text
+	return r
+
+
+## Applies event effects. Returns an ambush id to start, or "".
+func _apply_effects(fx: Dictionary) -> String:
+	if fx.has("gold"):
+		caravan.gold = maxi(0, caravan.gold + int(fx["gold"]))
+	if fx.has("rations"):
+		var rid: String = data.rations["id"]
+		caravan.cargo[rid] = maxi(0, caravan.cargo[rid] + int(fx["rations"]))
+	for gid in fx.get("good", {}):
+		caravan.cargo[gid] = maxi(0, caravan.cargo.get(gid, 0) + int(fx["good"][gid]))
+	if fx.has("morale"):
+		for m in caravan.members:
+			caravan.change_morale(m, int(fx["morale"]))
+	if fx.has("reputation_dest"):
+		change_reputation(journey["to"], int(fx["reputation_dest"]))
+	if fx.has("reputation_origin"):
+		change_reputation(journey["from"], int(fx["reputation_origin"]))
+	if fx.has("heal"):
+		for m in caravan.members:
+			m["hp"] = mini(m["max_hp"], m["hp"] + int(fx["heal"]))
+	for i in int(fx.get("wound", 0)):
+		var m: Dictionary = caravan.members[rng.randi_range(0, caravan.members.size() - 1)]
+		var part: String = CombatState.WOUND_PARTS[rng.randi_range(0, 3)]
+		m["wounds"][part] = mini(int(data.combat["wounds"]["max_level"]), m["wounds"][part] + 1)
+		m["hp"] = maxi(1, m["hp"] - 10)
+		_log("%s is hurt (%s)." % [m["name"], part])
+	if fx.has("oxen"):
+		caravan.oxen = clampi(caravan.oxen + int(fx["oxen"]), 0, int(data.rules["caravan"]["max_oxen"]))
+	if fx.has("delay_days"):
+		journey["days_left"] += int(fx["delay_days"])
+	if fx.get("recruit", false) and caravan.guards < int(data.rules["caravan"]["max_guards"]):
+		var g := caravan.add_guard("sword", "veteran")
+		g["hp"] = g["max_hp"] / 2
+		_log("%s joins the caravan." % g["name"])
+	if fx.has("price_shock"):
+		var ps: Dictionary = fx["price_shock"]
+		var town: String = journey["to"] if ps.get("town", "dest") == "dest" else journey["from"]
+		var m: Market = markets[town]
+		m.stock[ps["good"]] = m.stock[ps["good"]] * float(ps["stock_mult"])
+	if fx.has("good_random_loss"):
+		var lost := []
+		for g in data.goods:
+			var n: int = floori(caravan.cargo[g["id"]] * float(fx["good_random_loss"]))
+			if n > 0:
+				caravan.cargo[g["id"]] -= n
+				lost.append("%d %s" % [n, g["name"]])
+		if not lost.is_empty():
+			_log("Lost: " + ", ".join(lost) + ".")
+	if fx.has("good_random_gain"):
+		var g: Dictionary = data.goods[rng.randi_range(0, data.goods.size() - 1)]
+		var n := mini(int(fx["good_random_gain"]), caravan.units_that_fit(g["id"]))
+		if n > 0:
+			caravan.cargo[g["id"]] += n
+			_log("Found: %d %s." % [n, g["name"]])
+	changed.emit()
+	return fx.get("ambush", "")
 
 
 func _roll_ambush() -> bool:
@@ -608,6 +739,111 @@ func _advance_day() -> void:
 
 	for m in markets.values():
 		m.tick_day()
+
+
+# --- Saving --------------------------------------------------------------------
+
+## Saving is only allowed in town, so no battle, event or trip is in progress.
+func can_save() -> bool:
+	return journey.is_empty() and combat == null and pending_event.is_empty()
+
+
+func to_dict() -> Dictionary:
+	var stocks := {}
+	for t in markets:
+		stocks[t] = markets[t].stock.duplicate()
+	return {
+		"version": 1,
+		"day": day, "current_town": current_town, "game_over": game_over,
+		"rng_seed": rng.seed, "rng_state": rng.state,
+		"control_mode": control_mode, "last_ale_day": last_ale_day,
+		"caravan": {
+			"gold": caravan.gold, "oxen": caravan.oxen, "sealed_cargo_kg": caravan.sealed_cargo_kg,
+			"cargo": caravan.cargo.duplicate(), "members": caravan.members.duplicate(true),
+			"days_without_food": caravan.days_without_food,
+		},
+		"stocks": stocks, "notebook": notebook.duplicate(true),
+		"reputation": reputation.duplicate(), "demand_sales": _demand_sales.duplicate(),
+		"recruits": recruits.duplicate(true), "contract_offers": contract_offers.duplicate(true),
+		"contracts": contracts.duplicate(true), "next_contract_id": _next_contract_id,
+		"log": log_lines.slice(maxi(0, log_lines.size() - 50)),
+	}
+
+
+static func from_dict(p_data: GameData, d: Dictionary) -> GameState:
+	d = _fix_numbers(d)
+	var s := GameState.new(p_data, 0)
+	s.log_lines.clear()
+	s.day = d["day"]
+	s.current_town = d["current_town"]
+	s.game_over = d["game_over"]
+	s.rng.seed = d["rng_seed"]
+	s.rng.state = d["rng_state"]
+	s.control_mode = d["control_mode"]
+	s.last_ale_day = d["last_ale_day"]
+	var c: Dictionary = d["caravan"]
+	s.caravan.gold = c["gold"]
+	s.caravan.oxen = c["oxen"]
+	s.caravan.sealed_cargo_kg = float(c["sealed_cargo_kg"])
+	for gid in c["cargo"]:
+		s.caravan.cargo[gid] = c["cargo"][gid]
+	s.caravan.members.clear()
+	for m in c["members"]:
+		s.caravan.members.append(m)
+	s.caravan.days_without_food = c["days_without_food"]
+	for t in d["stocks"]:
+		for gid in d["stocks"][t]:
+			s.markets[t].stock[gid] = float(d["stocks"][t][gid])
+	s.notebook = d["notebook"]
+	s.reputation = {}
+	for t in d["reputation"]:
+		s.change_reputation(t, 0)
+		s.reputation[t] = d["reputation"][t]
+		s.markets[t].reputation_bonus = d["reputation"][t] * float(p_data.rules["reputation"]["price_bonus_per_point"])
+	s._demand_sales = d["demand_sales"]
+	s.recruits = d["recruits"]
+	s.contract_offers = d["contract_offers"]
+	s.contracts = d["contracts"]
+	s._next_contract_id = d["next_contract_id"]
+	for line in d["log"]:
+		s.log_lines.append(line)
+	return s
+
+
+func to_json() -> String:
+	var d := to_dict()
+	# 64-bit RNG values do not survive JSON numbers; keep them as text.
+	d["rng_state"] = str(d["rng_state"])
+	d["rng_seed"] = str(d["rng_seed"])
+	return JSON.stringify(d, "  ")
+
+
+## Returns null when the text is not a readable save.
+static func from_json(p_data: GameData, text: String) -> GameState:
+	var parsed = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("version", 0)) != 1:
+		return null
+	parsed["rng_state"] = String(parsed["rng_state"]).to_int()
+	parsed["rng_seed"] = String(parsed["rng_seed"]).to_int()
+	return from_dict(p_data, parsed)
+
+
+## JSON turns every number into a float; turn whole numbers back into ints.
+static func _fix_numbers(v):
+	match typeof(v):
+		TYPE_FLOAT:
+			return int(v) if v == floorf(v) and absf(v) < 9.0e15 else v
+		TYPE_DICTIONARY:
+			var out := {}
+			for k in v:
+				out[k] = _fix_numbers(v[k])
+			return out
+		TYPE_ARRAY:
+			var out := []
+			for x in v:
+				out.append(_fix_numbers(x))
+			return out
+	return v
 
 
 # --- Price notebook ----------------------------------------------------------

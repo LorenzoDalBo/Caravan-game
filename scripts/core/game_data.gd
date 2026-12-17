@@ -13,6 +13,7 @@ var towns_by_id: Dictionary = {}
 var routes: Array[Dictionary] = []
 var rules: Dictionary = {}
 var combat: Dictionary = {}               ## Contents of combat.json.
+var events: Dictionary = {}               ## Contents of events.json.
 
 
 static func load_default() -> GameData:
@@ -26,6 +27,7 @@ func load_from_dir(dir: String) -> void:
 	var towns_json: Dictionary = _read_json(dir.path_join("towns.json"))
 	rules = _read_json(dir.path_join("rules.json"))
 	combat = _read_json(dir.path_join("combat.json"))
+	events = _read_json(dir.path_join("events.json"))
 
 	goods.clear()
 	goods_by_id.clear()
@@ -147,6 +149,14 @@ func validate() -> Array[String]:
 		for aid in combat["terrain_ambushes"][terrain]:
 			if not combat.get("ambushes", {}).has(aid):
 				problems.append("terrain %s references unknown ambush '%s'" % [terrain, aid])
+	for e in events.get("events", []):
+		for c in e.get("choices", []):
+			for fx in [c.get("effects", {}), c.get("fail", {})]:
+				if fx.has("ambush") and not combat.get("ambushes", {}).has(fx["ambush"]):
+					problems.append("event %s uses unknown ambush '%s'" % [e["id"], fx["ambush"]])
+				for gid in fx.get("good", {}):
+					if not goods_by_id.has(gid):
+						problems.append("event %s uses unknown good '%s'" % [e["id"], gid])
 	for r in routes:
 		if not combat.get("maps", {}).has(r.get("terrain", "road")):
 			problems.append("route %s-%s has unknown terrain" % [r["from"], r["to"]])

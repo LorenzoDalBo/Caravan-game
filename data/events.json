@@ -1,0 +1,379 @@
+{
+  "rules": {
+    "chance_per_day": 0.15
+  },
+  "_effects_help": "Effect keys: gold, rations, good:{id: qty}, morale (all guards), reputation_dest / reputation_origin, wound (random crew member), heal (all crew hp), oxen, delay_days, ambush (ambush id), recruit (true), price_shock {good, town: 'dest'|'origin', stock_mult}. A choice may have 'requires' {gold, good:{id: qty}, rations} and an optional 'chance' with 'fail' effects and 'fail_text'.",
+  "events": [
+    {
+      "id": "broken_bridge",
+      "weight": 3,
+      "terrain": [
+        "road",
+        "forest"
+      ],
+      "title": "The bridge is out",
+      "text": "The old imperial bridge has collapsed into the stream. Someone has left planks on the far bank, which is helpful of them and also very far away.",
+      "choices": [
+        {
+          "text": "Ford the stream (risky)",
+          "chance": 0.6,
+          "effects": {},
+          "result": "The oxen hate it, but you make it across.",
+          "fail": {
+            "good_random_loss": 0.15
+          },
+          "fail_text": "A wagon wheel slips. Some cargo is lost to the current."
+        },
+        {
+          "text": "Go around (2 days)",
+          "effects": {
+            "delay_days": 2
+          },
+          "result": "Two days of mud and swearing, but everything arrives dry."
+        }
+      ]
+    },
+    {
+      "id": "wandering_trader",
+      "weight": 3,
+      "title": "A peddler on the road",
+      "text": "A hunched peddler with a cart of pots and a suspicious amount of medicine waves you down. 'Good prices, friend. Mostly good.'",
+      "choices": [
+        {
+          "text": "Buy 5 medicine for 120 gold",
+          "requires": {
+            "gold": 120
+          },
+          "effects": {
+            "gold": -120,
+            "good": {
+              "medicine": 5
+            }
+          },
+          "result": "The bottles look genuine. Mostly."
+        },
+        {
+          "text": "Buy 15 rations for 30 gold",
+          "requires": {
+            "gold": 30
+          },
+          "effects": {
+            "gold": -30,
+            "rations": 15
+          },
+          "result": "Hard bread, harder sausage. Food is food."
+        },
+        {
+          "text": "Wave him on",
+          "effects": {},
+          "result": "The peddler mutters something about your mother and rattles away."
+        }
+      ]
+    },
+    {
+      "id": "toll_post",
+      "weight": 3,
+      "terrain": [
+        "road",
+        "plain"
+      ],
+      "title": "A toll post",
+      "text": "Three men in mismatched imperial uniforms block the road with a cart. 'Road maintenance fee,' says the one with the best teeth. The road has not been maintained in thirty years.",
+      "choices": [
+        {
+          "text": "Pay 40 gold",
+          "requires": {
+            "gold": 40
+          },
+          "effects": {
+            "gold": -40
+          },
+          "result": "They wave you through with a salute that is almost regulation."
+        },
+        {
+          "text": "Refuse and push through",
+          "effects": {
+            "ambush": "bandits"
+          },
+          "result": "The uniforms come off. The knives come out."
+        },
+        {
+          "text": "Bribe them with a cask of ale",
+          "requires": {
+            "good": {
+              "ale": 1
+            }
+          },
+          "effects": {
+            "good": {
+              "ale": -1
+            },
+            "morale": 5
+          },
+          "result": "Your guards share a laugh with the 'officers'. Everyone is happier."
+        }
+      ]
+    },
+    {
+      "id": "sick_traveller",
+      "weight": 2,
+      "title": "A sick traveller",
+      "text": "A woman lies by the roadside, feverish and alone. Her purse is still on her belt, which says something about the last people who passed.",
+      "choices": [
+        {
+          "text": "Treat her (1 medicine)",
+          "requires": {
+            "good": {
+              "medicine": 1
+            }
+          },
+          "effects": {
+            "good": {
+              "medicine": -1
+            },
+            "reputation_dest": 5,
+            "morale": 5
+          },
+          "result": "She recovers enough to thank you and promises to speak well of you in town."
+        },
+        {
+          "text": "Give her food and move on",
+          "requires": {
+            "rations": 3
+          },
+          "effects": {
+            "rations": -3,
+            "morale": 2
+          },
+          "result": "It is not much. It is more than nothing."
+        },
+        {
+          "text": "Take her purse",
+          "effects": {
+            "gold": 35,
+            "morale": -10
+          },
+          "result": "Your guards say nothing. They don't look at you for the rest of the day."
+        }
+      ]
+    },
+    {
+      "id": "storm",
+      "weight": 3,
+      "title": "Storm",
+      "text": "Black clouds roll in from the west. The wind starts pulling at the canvas.",
+      "choices": [
+        {
+          "text": "Make camp and wait it out (1 day)",
+          "effects": {
+            "delay_days": 1
+          },
+          "result": "A miserable, wet, safe night."
+        },
+        {
+          "text": "Press on",
+          "chance": 0.5,
+          "effects": {},
+          "result": "You beat the worst of it.",
+          "fail": {
+            "wound": 1,
+            "morale": -5
+          },
+          "fail_text": "A falling branch catches one of the crew. Everyone is soaked and furious."
+        }
+      ]
+    },
+    {
+      "id": "deserter",
+      "weight": 2,
+      "title": "A deserter",
+      "text": "A gaunt soldier with a good sword and a bad cough asks to walk with your caravan. 'I'll fight for food. Just food.'",
+      "choices": [
+        {
+          "text": "Take the soldier on",
+          "effects": {
+            "recruit": true
+          },
+          "result": "Your new guard eats like a wolf and sleeps with a sword in hand."
+        },
+        {
+          "text": "Give 5 rations and send them off",
+          "requires": {
+            "rations": 5
+          },
+          "effects": {
+            "rations": -5,
+            "morale": 3
+          },
+          "result": "A salute. Old habits."
+        },
+        {
+          "text": "Refuse",
+          "effects": {},
+          "result": "The soldier watches you go without a word."
+        }
+      ]
+    },
+    {
+      "id": "dead_caravan",
+      "weight": 2,
+      "title": "What's left of a caravan",
+      "text": "Burnt wagons, dead oxen, and no bodies at all. Whoever did this took the people and left the goods.",
+      "choices": [
+        {
+          "text": "Search the wreckage",
+          "chance": 0.7,
+          "effects": {
+            "good_random_gain": 8,
+            "morale": -5
+          },
+          "result": "You find some salvageable cargo. Nobody sleeps well tonight.",
+          "fail": {
+            "ambush": "bandits"
+          },
+          "fail_text": "They were waiting for the next fool. That's you."
+        },
+        {
+          "text": "Leave quickly",
+          "effects": {},
+          "result": "Nobody argues."
+        }
+      ]
+    },
+    {
+      "id": "wolf_tracks",
+      "weight": 2,
+      "terrain": [
+        "forest"
+      ],
+      "title": "Tracks in the mud",
+      "text": "Big paw prints, many of them, heading the same way you are.",
+      "choices": [
+        {
+          "text": "Leave some meat behind as a distraction (5 rations)",
+          "requires": {
+            "rations": 5
+          },
+          "effects": {
+            "rations": -5
+          },
+          "result": "Distant howls, but they stay distant."
+        },
+        {
+          "text": "Keep going and keep watch",
+          "chance": 0.5,
+          "effects": {},
+          "result": "The forest stays quiet.",
+          "fail": {
+            "ambush": "wolves"
+          },
+          "fail_text": "They come at dusk."
+        }
+      ]
+    },
+    {
+      "id": "rumour_shortage",
+      "weight": 2,
+      "title": "Rumours from the road",
+      "text": "A carter going the other way swears there's a shortage of iron where you're headed. He might even be telling the truth.",
+      "choices": [
+        {
+          "text": "Thank him",
+          "effects": {
+            "price_shock": {
+              "good": "iron",
+              "town": "dest",
+              "stock_mult": 0.3
+            }
+          },
+          "result": "You make a mental note."
+        }
+      ]
+    },
+    {
+      "id": "festival",
+      "weight": 1,
+      "title": "A harvest festival",
+      "text": "A village just off the road is celebrating something. Music, bonfires, and what smells like roast pig.",
+      "choices": [
+        {
+          "text": "Stop for the night (1 day, 20 gold)",
+          "requires": {
+            "gold": 20
+          },
+          "effects": {
+            "gold": -20,
+            "delay_days": 1,
+            "morale": 20,
+            "heal": 15
+          },
+          "result": "Your crew dances badly and sleeps well."
+        },
+        {
+          "text": "Keep moving",
+          "effects": {
+            "morale": -3
+          },
+          "result": "Your guards look back over their shoulders for a long time."
+        }
+      ]
+    },
+    {
+      "id": "lame_ox",
+      "weight": 2,
+      "title": "A lame ox",
+      "text": "One of the oxen is limping badly. It might be a stone in the hoof. It might not.",
+      "choices": [
+        {
+          "text": "Rest a day and tend to it",
+          "effects": {
+            "delay_days": 1
+          },
+          "result": "It was a stone. The ox forgives you, eventually."
+        },
+        {
+          "text": "Push on",
+          "chance": 0.6,
+          "effects": {},
+          "result": "It walks it off.",
+          "fail": {
+            "oxen": -1
+          },
+          "fail_text": "The ox collapses by evening. You leave it for the crows."
+        }
+      ]
+    },
+    {
+      "id": "shrine",
+      "weight": 2,
+      "title": "A roadside shrine",
+      "text": "A moss-covered shrine to a god nobody remembers. A bowl for offerings sits empty.",
+      "choices": [
+        {
+          "text": "Leave 10 gold",
+          "requires": {
+            "gold": 10
+          },
+          "effects": {
+            "gold": -10,
+            "morale": 8
+          },
+          "result": "Your devout guards look visibly relieved."
+        },
+        {
+          "text": "Take the offering bowl (it's bronze)",
+          "effects": {
+            "gold": 15,
+            "morale": -8
+          },
+          "result": "Bronze is bronze. Your crew starts muttering about curses."
+        },
+        {
+          "text": "Walk past",
+          "effects": {},
+          "result": "The god, if there is one, says nothing."
+        }
+      ]
+    }
+  ]
+}
