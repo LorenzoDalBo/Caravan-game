@@ -1,0 +1,120 @@
+{
+  "start": {
+    "town": "ashford",
+    "gold": 800,
+    "rations": 20,
+    "guard_weapons": [
+      "spear"
+    ],
+    "oxen": 2,
+    "water": 15
+  },
+  "caravan": {
+    "wagon_capacity": 300,
+    "max_guards": 3,
+    "guard_hire_cost": 80,
+    "guard_daily_wage": 6,
+    "rations_per_person_per_day": 1,
+    "starving_health_loss_per_day": 20,
+    "fed_health_regen_per_day": 5,
+    "capacity_per_ox": 150,
+    "max_oxen": 2,
+    "ox_price": 100,
+    "recruits_per_town": 3,
+    "recruit_refresh_days": 7,
+    "water_per_person_per_day": 1,
+    "thirst_health_loss_per_day": 30,
+    "terrain_water_mult": {
+      "road": 1.0,
+      "forest": 0.5,
+      "plain": 1.5,
+      "ash": 1.5
+    },
+    "hand_capacity": 60,
+    "work_pay_per_day": 15
+  },
+  "market": {
+    "produced_price_mod": 0.6,
+    "consumed_price_mod": 1.6,
+    "neutral_price_mod": 1.0,
+    "produced_stock": 120,
+    "consumed_stock": 25,
+    "neutral_stock": 50,
+    "price_elasticity": 0.6,
+    "min_price_factor": 0.35,
+    "max_price_factor": 3.0,
+    "buy_sell_spread": 0.15,
+    "daily_restock_rate": 0.12
+  },
+  "reputation": {
+    "min": -50,
+    "max": 100,
+    "price_bonus_per_point": 0.001,
+    "contract_done": 15,
+    "contract_done_origin": 5,
+    "contract_failed": -20,
+    "sell_in_demand_units_per_point": 10,
+    "levels": [
+      [
+        -50,
+        "Hated"
+      ],
+      [
+        -20,
+        "Distrusted"
+      ],
+      [
+        0,
+        "Unknown"
+      ],
+      [
+        15,
+        "Known"
+      ],
+      [
+        40,
+        "Trusted"
+      ],
+      [
+        70,
+        "Honoured"
+      ]
+    ],
+    "faction_share": 0.5
+  },
+  "contracts": {
+    "per_town": 2,
+    "refresh_days": 7,
+    "max_active": 2,
+    "haul": {
+      "weight": [
+        40,
+        120
+      ],
+      "reward_per_kg_per_day": 0.6,
+      "base_reward": 40,
+      "slack_days": 3,
+      "cargo_name": "Sealed crates"
+    },
+    "supply": {
+      "quantity": [
+        10,
+        25
+      ],
+      "price_mult": 1.6,
+      "slack_days": 5
+    },
+    "trusted_rep": 20,
+    "trusted_reward_mult": 1.4
+  },
+  "disease": {
+    "daily_damage": 5,
+    "morale_per_day": -3,
+    "duration_days": 6,
+    "contagion_per_sick_per_day": 0.06,
+    "infection_chance_per_torso_wound": 0.04,
+    "hungry_infection_chance": 0.08,
+    "combat_accuracy": -0.1,
+    "combat_max_energy": -5
+  }
+}

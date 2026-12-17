@@ -1,0 +1,683 @@
+{
+  "rules": {
+    "max_energy": 30,
+    "energy_regen_per_turn": 1,
+    "base_ambush_chance_per_day": 0.35,
+    "max_enemies": 5,
+    "loot_steal_value": 120,
+    "archer_retreat_chance": 0.5
+  },
+  "crew": {
+    "leader": {
+      "name": "Captain",
+      "max_hp": 100,
+      "accuracy": 0.8,
+      "dodge": 0.1,
+      "armor": 2,
+      "initiative": 10,
+      "weapon": "sword"
+    },
+    "guard": {
+      "max_hp": 60,
+      "accuracy": 0.75,
+      "dodge": 0.08,
+      "armor": 2,
+      "initiative": 8
+    },
+    "guard_names": [
+      "Aldric",
+      "Brenna",
+      "Corvin",
+      "Dagny",
+      "Edmar",
+      "Fenna",
+      "Garrick",
+      "Hesk",
+      "Ilse",
+      "Jorund",
+      "Kerra",
+      "Lothar",
+      "Maren",
+      "Osric",
+      "Runa",
+      "Sten",
+      "Tilde",
+      "Ulfar",
+      "Wenna",
+      "Yorick"
+    ]
+  },
+  "weapons": {
+    "sword": {
+      "name": "Sword",
+      "range": 1,
+      "damage": [
+        9,
+        14
+      ],
+      "accuracy_bonus": 0.05,
+      "skills": [
+        "heavy_strike",
+        "cleave",
+        "lunge",
+        "second_wind"
+      ]
+    },
+    "spear": {
+      "name": "Spear",
+      "range": 1,
+      "damage": [
+        8,
+        13
+      ],
+      "accuracy_bonus": 0.0,
+      "skills": [
+        "long_thrust",
+        "shove",
+        "guard_stance",
+        "impale"
+      ]
+    },
+    "bow": {
+      "name": "Bow",
+      "range": 6,
+      "damage": [
+        6,
+        11
+      ],
+      "accuracy_bonus": -0.05,
+      "skills": [
+        "aimed_shot",
+        "pinning_shot",
+        "volley",
+        "disengage"
+      ]
+    },
+    "axe": {
+      "name": "Axe",
+      "range": 1,
+      "damage": [
+        10,
+        16
+      ],
+      "accuracy_bonus": -0.05,
+      "skills": [
+        "rend",
+        "whirlwind",
+        "sunder",
+        "brace"
+      ]
+    },
+    "crossbow": {
+      "name": "Crossbow",
+      "range": 7,
+      "damage": [
+        9,
+        15
+      ],
+      "accuracy_bonus": 0.0,
+      "skills": [
+        "steady_aim",
+        "piercing_bolt",
+        "kneecap",
+        "fall_back"
+      ]
+    }
+  },
+  "skills": {
+    "heavy_strike": {
+      "name": "Heavy Strike",
+      "energy": 8,
+      "cooldown": 3,
+      "kind": "attack",
+      "range": 1,
+      "damage_mult": 1.7,
+      "description": "A slow, crushing blow."
+    },
+    "cleave": {
+      "name": "Cleave",
+      "energy": 10,
+      "cooldown": 4,
+      "kind": "cleave",
+      "range": 1,
+      "damage_mult": 0.8,
+      "description": "Hit every adjacent enemy."
+    },
+    "lunge": {
+      "name": "Lunge",
+      "energy": 8,
+      "cooldown": 4,
+      "kind": "lunge",
+      "range": 3,
+      "damage_mult": 1.2,
+      "description": "Dash up to 2 tiles to an enemy and strike it."
+    },
+    "second_wind": {
+      "name": "Second Wind",
+      "energy": 10,
+      "cooldown": 10,
+      "kind": "heal",
+      "range": 0,
+      "heal": 20,
+      "description": "Catch your breath and recover health."
+    },
+    "long_thrust": {
+      "name": "Long Thrust",
+      "energy": 6,
+      "cooldown": 2,
+      "kind": "attack",
+      "range": 2,
+      "damage_mult": 1.2,
+      "description": "Strike an enemy up to 2 tiles away."
+    },
+    "shove": {
+      "name": "Shove",
+      "energy": 6,
+      "cooldown": 3,
+      "kind": "push",
+      "range": 1,
+      "damage_mult": 0.5,
+      "description": "Push an adjacent enemy back one tile."
+    },
+    "guard_stance": {
+      "name": "Guard",
+      "energy": 6,
+      "cooldown": 4,
+      "kind": "guard",
+      "range": 0,
+      "turns": 2,
+      "defense": 0.25,
+      "description": "Raise dodge and armor for 2 turns."
+    },
+    "impale": {
+      "name": "Impale",
+      "energy": 10,
+      "cooldown": 5,
+      "kind": "attack",
+      "range": 2,
+      "damage_mult": 1.6,
+      "root_turns": 2,
+      "description": "A deep thrust that pins the enemy in place."
+    },
+    "aimed_shot": {
+      "name": "Aimed Shot",
+      "energy": 8,
+      "cooldown": 3,
+      "kind": "attack",
+      "range": 8,
+      "damage_mult": 1.5,
+      "accuracy_bonus": 0.2,
+      "description": "A careful shot: longer range, more accurate."
+    },
+    "pinning_shot": {
+      "name": "Pinning Shot",
+      "energy": 8,
+      "cooldown": 4,
+      "kind": "attack",
+      "range": 6,
+      "damage_mult": 0.8,
+      "root_turns": 2,
+      "description": "Pin the target so it cannot move."
+    },
+    "volley": {
+      "name": "Volley",
+      "energy": 12,
+      "cooldown": 5,
+      "kind": "area",
+      "range": 6,
+      "damage_mult": 0.7,
+      "radius": 1,
+      "description": "Rain arrows on a tile and everything around it."
+    },
+    "disengage": {
+      "name": "Disengage",
+      "energy": 6,
+      "cooldown": 4,
+      "kind": "dash",
+      "range": 2,
+      "description": "Leap up to 2 tiles to a free spot."
+    },
+    "rend": {
+      "name": "Rend",
+      "energy": 8,
+      "cooldown": 3,
+      "kind": "attack",
+      "range": 1,
+      "damage_mult": 1.2,
+      "force_wound": "torso",
+      "description": "A ragged chop that always leaves a bleeding wound."
+    },
+    "whirlwind": {
+      "name": "Whirlwind",
+      "energy": 12,
+      "cooldown": 5,
+      "kind": "cleave",
+      "range": 1,
+      "damage_mult": 1.0,
+      "description": "Spin and hit every adjacent enemy at full strength."
+    },
+    "sunder": {
+      "name": "Sunder",
+      "energy": 8,
+      "cooldown": 3,
+      "kind": "attack",
+      "range": 1,
+      "damage_mult": 1.3,
+      "armor_pierce": true,
+      "description": "Split armour: ignores the target's armour."
+    },
+    "brace": {
+      "name": "Brace",
+      "energy": 6,
+      "cooldown": 4,
+      "kind": "guard",
+      "range": 0,
+      "turns": 2,
+      "defense": 0.2,
+      "description": "Plant your feet: more dodge and armour for 2 turns."
+    },
+    "steady_aim": {
+      "name": "Steady Aim",
+      "energy": 8,
+      "cooldown": 4,
+      "kind": "attack",
+      "range": 9,
+      "damage_mult": 1.6,
+      "accuracy_bonus": 0.25,
+      "description": "A slow, sure shot at long range."
+    },
+    "piercing_bolt": {
+      "name": "Piercing Bolt",
+      "energy": 8,
+      "cooldown": 3,
+      "kind": "attack",
+      "range": 7,
+      "damage_mult": 1.3,
+      "armor_pierce": true,
+      "description": "A heavy bolt that ignores armour."
+    },
+    "kneecap": {
+      "name": "Kneecap",
+      "energy": 8,
+      "cooldown": 4,
+      "kind": "attack",
+      "range": 7,
+      "damage_mult": 0.7,
+      "root_turns": 3,
+      "force_wound": "legs",
+      "description": "A low shot that pins the target and wounds a leg."
+    },
+    "fall_back": {
+      "name": "Fall Back",
+      "energy": 6,
+      "cooldown": 4,
+      "kind": "dash",
+      "range": 2,
+      "description": "Scramble up to 2 tiles to a free spot."
+    }
+  },
+  "enemies": {
+    "bandit": {
+      "name": "Bandit",
+      "max_hp": 35,
+      "damage": [
+        6,
+        11
+      ],
+      "range": 1,
+      "accuracy": 0.7,
+      "dodge": 0.08,
+      "armor": 1,
+      "initiative": 8,
+      "ai": "melee",
+      "color": "#b0503c",
+      "gold": [
+        5,
+        20
+      ]
+    },
+    "bandit_archer": {
+      "name": "Bandit Archer",
+      "max_hp": 25,
+      "damage": [
+        5,
+        9
+      ],
+      "range": 6,
+      "accuracy": 0.65,
+      "dodge": 0.1,
+      "armor": 0,
+      "initiative": 9,
+      "ai": "ranged",
+      "color": "#c08040",
+      "gold": [
+        5,
+        15
+      ]
+    },
+    "cutpurse": {
+      "name": "Cutpurse",
+      "max_hp": 22,
+      "damage": [
+        3,
+        6
+      ],
+      "range": 1,
+      "accuracy": 0.6,
+      "dodge": 0.2,
+      "armor": 0,
+      "initiative": 12,
+      "ai": "looter",
+      "color": "#8a6aa8",
+      "gold": [
+        10,
+        25
+      ]
+    },
+    "wolf": {
+      "name": "Wolf",
+      "max_hp": 24,
+      "damage": [
+        5,
+        9
+      ],
+      "range": 1,
+      "accuracy": 0.7,
+      "dodge": 0.15,
+      "armor": 0,
+      "initiative": 14,
+      "ai": "beast",
+      "flee_below": 0.3,
+      "gold": [
+        0,
+        0
+      ],
+      "color": "#7a7a80"
+    },
+    "deserter": {
+      "name": "Deserter",
+      "max_hp": 40,
+      "damage": [
+        7,
+        12
+      ],
+      "range": 1,
+      "accuracy": 0.75,
+      "dodge": 0.05,
+      "armor": 3,
+      "initiative": 7,
+      "ai": "melee",
+      "gold": [
+        15,
+        35
+      ],
+      "color": "#8c5a46"
+    },
+    "deserter_crossbow": {
+      "name": "Deserter Crossbowman",
+      "max_hp": 32,
+      "damage": [
+        8,
+        13
+      ],
+      "range": 6,
+      "accuracy": 0.7,
+      "dodge": 0.05,
+      "armor": 2,
+      "initiative": 6,
+      "ai": "ranged",
+      "gold": [
+        10,
+        30
+      ],
+      "color": "#a0784a"
+    },
+    "boar": {
+      "name": "Wild Boar",
+      "max_hp": 42,
+      "damage": [
+        8,
+        14
+      ],
+      "range": 1,
+      "accuracy": 0.65,
+      "dodge": 0.05,
+      "armor": 2,
+      "initiative": 10,
+      "ai": "beast",
+      "flee_below": 0.2,
+      "gold": [
+        0,
+        0
+      ],
+      "color": "#5e4a3a"
+    }
+  },
+  "maps": {
+    "road": [
+      "EE....T.....T.EE",
+      "E..T........##.E",
+      "...........T....",
+      "..##............",
+      "........P.......",
+      "======PWWOP=====",
+      "=======WWO======",
+      ".......P........",
+      "...T.........#..",
+      "......##........",
+      "E.T.........T..E",
+      "EE......T.....EE"
+    ],
+    "forest": [
+      "EE.TT..T..T.TTEE",
+      "E.T...T..T..T..E",
+      "..T.T....TT...T.",
+      ".T...TT.....T...",
+      "T..T....P...T..T",
+      "======PWWOP=====",
+      "=======WWO======",
+      "..T....P..T..T..",
+      ".T..TT.....T..T.",
+      "...T....T.TT..T.",
+      "E..T..T......T.E",
+      "EE.T.T...T..T.EE"
+    ],
+    "plain": [
+      "EE..............",
+      "E.............EE",
+      "...........#....",
+      "................",
+      "....#...P.......",
+      "======PWWOP=====",
+      "=======WWO======",
+      ".......P........",
+      "..........#.....",
+      "................",
+      "E..............E",
+      "EE............EE"
+    ],
+    "ash": [
+      "EE...#......+.EE",
+      "E.....+...#....E",
+      "..#.......+.....",
+      ".....++.........",
+      "...+....P...#...",
+      "======PWWOP=====",
+      "=======WWO======",
+      ".......P....+...",
+      "..+..#..........",
+      "........##...+..",
+      "E...+..........E",
+      "EE.....#.....+EE"
+    ]
+  },
+  "map_legend": {
+    ".": "grass",
+    "=": "road",
+    "#": "rock",
+    "T": "tree",
+    "W": "wagon",
+    "O": "ox (an ox unit if the caravan has one, else road)",
+    "P": "player_spawn",
+    "E": "enemy_spawn",
+    "+": "dead tree (blocks like a tree)"
+  },
+  "oxen": {
+    "name": "Ox",
+    "max_hp": 40,
+    "dodge": 0.0,
+    "armor": 1,
+    "color": "#a08a6a"
+  },
+  "ambushes": {
+    "bandits": {
+      "name": "Bandit ambush",
+      "intro": "Bandits burst from cover, blades out!",
+      "weights": {
+        "bandit": 5,
+        "bandit_archer": 3,
+        "cutpurse": 1
+      },
+      "min": 2,
+      "max": 5
+    },
+    "thieves": {
+      "name": "Thieves",
+      "intro": "Quick figures dart toward the wagon. Thieves!",
+      "weights": {
+        "cutpurse": 4,
+        "bandit": 2
+      },
+      "min": 2,
+      "max": 5
+    },
+    "wolves": {
+      "name": "Wolf pack",
+      "intro": "Howls close in. A starving pack goes for the oxen!",
+      "weights": {
+        "wolf": 1
+      },
+      "min": 3,
+      "max": 6
+    },
+    "deserters": {
+      "name": "Deserters",
+      "intro": "Men in what used to be imperial colours step onto the road. They want your wagon, and they know how to take it.",
+      "weights": {
+        "deserter": 3,
+        "deserter_crossbow": 2
+      },
+      "min": 2,
+      "max": 4
+    },
+    "boars": {
+      "name": "Wild boars",
+      "intro": "Something big crashes through the undergrowth, squealing. The oxen panic.",
+      "weights": {
+        "boar": 1
+      },
+      "min": 1,
+      "max": 3
+    }
+  },
+  "terrain_ambushes": {
+    "road": {
+      "bandits": 5,
+      "thieves": 3,
+      "wolves": 1
+    },
+    "forest": {
+      "bandits": 2,
+      "thieves": 1,
+      "wolves": 5,
+      "boars": 2
+    },
+    "plain": {
+      "bandits": 4,
+      "thieves": 2,
+      "wolves": 2,
+      "deserters": 1
+    },
+    "ash": {
+      "deserters": 4,
+      "bandits": 2,
+      "thieves": 1
+    }
+  },
+  "wounds": {
+    "parts": {
+      "head": 1,
+      "torso": 3,
+      "arms": 2,
+      "legs": 2
+    },
+    "max_level": 3,
+    "chance_per_hit": 0.25,
+    "heavy_hit_fraction": 0.2,
+    "arms_accuracy": -0.07,
+    "legs_dodge": -0.04,
+    "legs_stumble_chance": 0.15,
+    "head_max_energy": -4,
+    "torso_bleed_per_turn": 1,
+    "daily_heal_chance": 0.2,
+    "medicine_good": "medicine"
+  },
+  "traits": {
+    "steady": {
+      "name": "Steady",
+      "description": "Nothing special. Does the job.",
+      "weight": 4
+    },
+    "coward": {
+      "name": "Coward",
+      "description": "Flees a battle when badly hurt and takes deaths hard.",
+      "weight": 2,
+      "flees_when_hurt": true,
+      "morale_loss_mult": 2.0
+    },
+    "glutton": {
+      "name": "Glutton",
+      "description": "Eats two rations a day, but is big and tough.",
+      "weight": 2,
+      "rations": 2,
+      "max_hp_bonus": 10
+    },
+    "veteran": {
+      "name": "Veteran",
+      "description": "Accurate and tough; shrugs off losses. Costs more to hire.",
+      "weight": 1,
+      "accuracy_bonus": 0.05,
+      "max_hp_bonus": 10,
+      "morale_loss_mult": 0.5,
+      "hire_cost_mult": 1.5
+    },
+    "devout": {
+      "name": "Devout",
+      "description": "Prayer keeps spirits up: morale never falls below 40.",
+      "weight": 2,
+      "morale_floor": 40
+    },
+    "hothead": {
+      "name": "Hothead",
+      "description": "Hits harder but ignores orders to retreat or keep distance.",
+      "weight": 2,
+      "damage_bonus": 2
+    }
+  },
+  "morale": {
+    "start": 70,
+    "max": 100,
+    "low": 30,
+    "panic_hp_fraction": 0.5,
+    "daily_in_town": 3,
+    "hungry_per_day": -10,
+    "battle_fought": -5,
+    "battle_won": 5,
+    "ally_died": -15,
+    "fled_battle": -10,
+    "ale_boost": 15,
+    "low_morale_desert_chance": 0.15,
+    "thirsty_per_day": -15,
+    "sick_per_day": -3
+  }
+}

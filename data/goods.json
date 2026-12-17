@@ -1,0 +1,88 @@
+{
+  "goods": [
+    {
+      "id": "salt",
+      "name": "Salt",
+      "weight": 2.0,
+      "base_price": 24,
+      "description": "Coarse sea salt in sacks."
+    },
+    {
+      "id": "grain",
+      "name": "Grain",
+      "weight": 3.0,
+      "base_price": 16,
+      "description": "Barley and rye from the river farms."
+    },
+    {
+      "id": "iron",
+      "name": "Iron Ingots",
+      "weight": 5.0,
+      "base_price": 60,
+      "description": "Rough bars smelted in the highland forges."
+    },
+    {
+      "id": "timber",
+      "name": "Black Pine",
+      "weight": 6.0,
+      "base_price": 28,
+      "description": "Dark, resinous planks that resist rot."
+    },
+    {
+      "id": "wool",
+      "name": "Wool",
+      "weight": 2.0,
+      "base_price": 32,
+      "description": "Greasy bales from hill flocks."
+    },
+    {
+      "id": "ale",
+      "name": "Ale",
+      "weight": 4.0,
+      "base_price": 36,
+      "description": "Casks of bitter ale. Everyone drinks."
+    },
+    {
+      "id": "medicine",
+      "name": "Medicine",
+      "weight": 1.0,
+      "base_price": 90,
+      "description": "Tinctures, poultices and bitter roots."
+    },
+    {
+      "id": "tallow",
+      "name": "Tallow Candles",
+      "weight": 1.0,
+      "base_price": 40,
+      "description": "Light against long nights."
+    },
+    {
+      "id": "furs",
+      "name": "Furs",
+      "weight": 3.0,
+      "base_price": 40,
+      "description": "Wolf, fox and marten pelts, scraped and salted."
+    },
+    {
+      "id": "relics",
+      "name": "Old Relics",
+      "weight": 1.0,
+      "base_price": 70,
+      "description": "Imperial coins, badges and trinkets dug from the ash. Collectors pay well; priests pay better."
+    }
+  ],
+  "rations": {
+    "id": "rations",
+    "name": "Rations",
+    "weight": 1.0,
+    "base_price": 4,
+    "description": "Hardtack, salted meat and dried beans. One per person per day."
+  },
+  "water": {
+    "id": "water",
+    "name": "Water",
+    "weight": 2.0,
+    "base_price": 2,
+    "description": "Barrels of drinking water. One per person per day on the road; more on dry plains."
+  }
+}

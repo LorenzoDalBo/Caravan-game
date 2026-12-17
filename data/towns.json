@@ -1,0 +1,288 @@
+{
+  "towns": [
+    {
+      "id": "saltmere",
+      "name": "Saltmere",
+      "description": "A grey fishing port where the tide brings salt and the wind brings rumours.",
+      "map_position": [
+        120,
+        360
+      ],
+      "produces": [
+        "salt",
+        "tallow"
+      ],
+      "consumes": [
+        "iron",
+        "timber",
+        "furs"
+      ],
+      "ration_price_mod": 1.0,
+      "water_price_mod": 1.2,
+      "faction": "guild"
+    },
+    {
+      "id": "greyhold",
+      "name": "Greyhold",
+      "description": "Mining town on the ridge. Smoke never clears from its forges.",
+      "map_position": [
+        520,
+        110
+      ],
+      "produces": [
+        "iron"
+      ],
+      "consumes": [
+        "salt",
+        "grain",
+        "ale"
+      ],
+      "ration_price_mod": 1.5,
+      "water_price_mod": 1.0,
+      "faction": "clans"
+    },
+    {
+      "id": "ashford",
+      "name": "Ashford",
+      "description": "Built on the old battlefield. Its people still dig up arrowheads with the turnips.",
+      "map_position": [
+        380,
+        300
+      ],
+      "produces": [
+        "grain",
+        "wool"
+      ],
+      "consumes": [
+        "medicine",
+        "tallow"
+      ],
+      "ration_price_mod": 0.7,
+      "water_price_mod": 0.8,
+      "faction": "imperial"
+    },
+    {
+      "id": "pinewatch",
+      "name": "Pinewatch",
+      "description": "A palisade town deep in the black pine forest. Hunters, loggers and herbwives.",
+      "map_position": [
+        700,
+        330
+      ],
+      "produces": [
+        "timber",
+        "medicine"
+      ],
+      "consumes": [
+        "salt",
+        "wool",
+        "ale"
+      ],
+      "ration_price_mod": 1.1,
+      "water_price_mod": 0.6,
+      "faction": "order"
+    },
+    {
+      "id": "vell_crossing",
+      "name": "Vell Crossing",
+      "description": "A free river city. Bridges, tolls, brewhouses and the merchant guild's ledgers.",
+      "map_position": [
+        560,
+        500
+      ],
+      "produces": [
+        "ale",
+        "wool"
+      ],
+      "consumes": [
+        "iron",
+        "medicine",
+        "grain",
+        "relics"
+      ],
+      "ration_price_mod": 0.9,
+      "water_price_mod": 0.5,
+      "faction": "guild"
+    },
+    {
+      "id": "cinderfall",
+      "name": "Cinderfall",
+      "description": "A scavenger camp on the old battlefield, half tents and half ruins. Everyone here digs, and nobody asks what for.",
+      "map_position": [
+        300,
+        545
+      ],
+      "produces": [
+        "relics"
+      ],
+      "consumes": [
+        "grain",
+        "ale",
+        "medicine"
+      ],
+      "ration_price_mod": 1.6,
+      "water_price_mod": 1.8,
+      "faction": "imperial"
+    },
+    {
+      "id": "rookhaven",
+      "name": "Rookhaven",
+      "description": "A stone village clinging to the north slopes. Sheep, crows, and a wind that never stops.",
+      "map_position": [
+        200,
+        120
+      ],
+      "produces": [
+        "wool",
+        "furs"
+      ],
+      "consumes": [
+        "tallow",
+        "salt",
+        "medicine"
+      ],
+      "ration_price_mod": 1.2,
+      "water_price_mod": 0.7,
+      "faction": "clans"
+    },
+    {
+      "id": "eastwatch",
+      "name": "Eastwatch",
+      "description": "The Order's last chapterhouse before the deep woods. Pilgrims, trappers and very quiet monks.",
+      "map_position": [
+        770,
+        150
+      ],
+      "produces": [
+        "furs",
+        "medicine"
+      ],
+      "consumes": [
+        "iron",
+        "grain",
+        "relics"
+      ],
+      "ration_price_mod": 1.3,
+      "water_price_mod": 0.5,
+      "faction": "order"
+    }
+  ],
+  "routes": [
+    {
+      "from": "saltmere",
+      "to": "ashford",
+      "days": 3,
+      "danger": 0.2,
+      "terrain": "plain"
+    },
+    {
+      "from": "saltmere",
+      "to": "vell_crossing",
+      "days": 5,
+      "danger": 0.4,
+      "terrain": "road"
+    },
+    {
+      "from": "ashford",
+      "to": "greyhold",
+      "days": 3,
+      "danger": 0.3,
+      "terrain": "road"
+    },
+    {
+      "from": "ashford",
+      "to": "vell_crossing",
+      "days": 3,
+      "danger": 0.15,
+      "terrain": "plain"
+    },
+    {
+      "from": "ashford",
+      "to": "pinewatch",
+      "days": 4,
+      "danger": 0.35,
+      "terrain": "forest"
+    },
+    {
+      "from": "greyhold",
+      "to": "pinewatch",
+      "days": 4,
+      "danger": 0.5,
+      "terrain": "forest"
+    },
+    {
+      "from": "pinewatch",
+      "to": "vell_crossing",
+      "days": 3,
+      "danger": 0.3,
+      "terrain": "forest"
+    },
+    {
+      "from": "saltmere",
+      "to": "cinderfall",
+      "days": 3,
+      "danger": 0.45,
+      "terrain": "ash"
+    },
+    {
+      "from": "cinderfall",
+      "to": "vell_crossing",
+      "days": 3,
+      "danger": 0.4,
+      "terrain": "ash"
+    },
+    {
+      "from": "rookhaven",
+      "to": "greyhold",
+      "days": 4,
+      "danger": 0.3,
+      "terrain": "road"
+    },
+    {
+      "from": "rookhaven",
+      "to": "saltmere",
+      "days": 4,
+      "danger": 0.25,
+      "terrain": "forest"
+    },
+    {
+      "from": "rookhaven",
+      "to": "ashford",
+      "days": 4,
+      "danger": 0.2,
+      "terrain": "plain"
+    },
+    {
+      "from": "eastwatch",
+      "to": "greyhold",
+      "days": 3,
+      "danger": 0.4,
+      "terrain": "forest"
+    },
+    {
+      "from": "eastwatch",
+      "to": "pinewatch",
+      "days": 3,
+      "danger": 0.45,
+      "terrain": "forest"
+    }
+  ],
+  "factions": {
+    "guild": {
+      "name": "Merchant Guild",
+      "description": "The free cities' ledger-keepers. They remember who pays and who delivers."
+    },
+    "clans": {
+      "name": "Highland Clans",
+      "description": "Miners and smiths of the ridge. Slow to trust, slower to forget."
+    },
+    "imperial": {
+      "name": "Imperial Remnant",
+      "description": "What is left of the old empire's garrisons, still collecting taxes on its behalf."
+    },
+    "order": {
+      "name": "Order of the Well",
+      "description": "A religious order that keeps the forest wells. Water is holy; so are its prices."
+    }
+  }
+}
