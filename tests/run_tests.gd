@@ -47,6 +47,13 @@ func _init() -> void:
 		"test_orders_cost_leader_turn",
 		"test_leader_mode_battles_finish",
 		"test_protect_order_stays_near_wagon",
+		"test_glutton_eats_double",
+		"test_hunger_lowers_morale_devout_floor",
+		"test_low_morale_guards_desert",
+		"test_recruits_and_hiring",
+		"test_ale_lifts_morale_once_a_day",
+		"test_coward_panics_when_hurt",
+		"test_low_morale_ignores_orders",
 	]
 	for t in tests:
 		_current = t
@@ -616,3 +623,98 @@ func test_protect_order_stays_near_wagon() -> void:
 		else:
 			c.run_ai_turn()
 	_check(c.finished or CombatState.dist(guard.pos, wagon) <= 5, "protecting guard stays by the wagon")
+
+
+# --- Phase 4: morale and traits ---------------------------------------------------
+
+func test_glutton_eats_double() -> void:
+	var s := _new_state()
+	var base := s.caravan.daily_rations()
+	s.caravan.add_guard("sword", "glutton")
+	_check(s.caravan.daily_rations() == base + 2, "a glutton eats two rations")
+
+
+func test_hunger_lowers_morale_devout_floor() -> void:
+	var s := _new_state()
+	s.caravan.cargo["rations"] = 0
+	var plain := s.caravan.members[1]
+	var devout := s.caravan.add_guard("sword", "devout")
+	s.caravan.gold = 10000
+	s.journey = {"from": "ashford", "to": "pinewatch", "days_left": 9}   # on the road: no town bonus
+	for i in 3:
+		s._advance_day()
+	_check(plain["morale"] < 70, "hunger lowers morale")
+	_check(devout["morale"] >= 40, "devout morale has a floor")
+
+
+func test_low_morale_guards_desert() -> void:
+	var s := _new_state()
+	s.caravan.gold = 10000
+	s.caravan.members[1]["morale"] = 0
+	s.journey = {"from": "ashford", "to": "pinewatch", "days_left": 99}
+	for i in 60:
+		s._advance_day()
+		if s.caravan.guards == 0:
+			break
+	_check(s.caravan.guards == 0, "a miserable guard eventually deserts")
+
+
+func test_recruits_and_hiring() -> void:
+	var s := _new_state()
+	var list := s.town_recruits()
+	_check(list.size() == int(s.data.rules["caravan"]["recruits_per_town"]), "recruits offered")
+	_check(s.town_recruits() == list, "same recruits until refresh")
+	var g: Dictionary = list[0]
+	s.caravan.gold = 1000
+	var n := s.caravan.guards
+	_check(s.hire_recruit(0)["ok"], "hire a recruit")
+	_check(s.caravan.guards == n + 1 and s.caravan.members[-1]["name"] == g["name"], "recruit joins")
+	_check(not s.caravan.members[-1].has("cost"), "cost not kept on the member")
+	_check(s.town_recruits().size() == list.size(), "hired recruit leaves the list")
+
+
+func test_ale_lifts_morale_once_a_day() -> void:
+	var s := _new_state()
+	s.caravan.members[1]["morale"] = 30
+	_check(not s.share_ale()["ok"], "no ale, no party")
+	s.caravan.cargo["ale"] = 2
+	_check(s.share_ale()["ok"] and s.caravan.members[1]["morale"] > 30, "ale lifts morale")
+	_check(not s.share_ale()["ok"], "only once a day")
+
+
+func test_coward_panics_when_hurt() -> void:
+	var s := _new_state()
+	s.caravan.members[1]["trait"] = "coward"
+	s.caravan.members[1]["hp"] = 10
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var c := CombatState.new(s.data, s.caravan, ["bandit"], rng)
+	var guard = c.units.filter(func(u): return u.kind == "guard")[0]
+	var n := 0
+	while not guard.panicking and not c.finished and n < 50:
+		if c.needs_input():
+			c.wait()
+		else:
+			c.run_ai_turn()
+		n += 1
+	_check(guard.panicking or c.finished, "hurt coward panics")
+	if guard.panicking:
+		_check(c.current_unit() != guard or not c.needs_input(), "panicking guard is not player-controlled")
+
+
+func test_low_morale_ignores_orders() -> void:
+	var s := _new_state()
+	s.caravan.members[1]["morale"] = 5
+	var c := _combat_from(s, ["bandit"])
+	c.control_mode = "leader"
+	while not c.needs_input():
+		c.run_ai_turn()
+	var guard = c.units.filter(func(u): return u.kind == "guard")[0]
+	c.give_order(guard.id, "protect")
+	_check(guard.order != "protect", "a demoralised guard refuses orders")
+
+
+func _combat_from(s: GameState, enemies: Array) -> CombatState:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	return CombatState.new(s.data, s.caravan, enemies, rng)

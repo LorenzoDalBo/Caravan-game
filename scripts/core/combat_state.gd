@@ -64,6 +64,10 @@ class Unit:
 	var base_max_energy: int = 0
 	var flee_below: float = 0.0
 	var order: String = "attack"
+	var trait_id: String = "steady"
+	var morale: int = 100
+	var damage_bonus: int = 0
+	var panicking: bool = false
 
 	func alive() -> bool:
 		return hp > 0 and not escaped
@@ -209,6 +213,11 @@ func _add_crew_unit(member_index: int, pos: Vector2i) -> void:
 	u.member_index = member_index
 	u.wounds = m.get("wounds", {"head": 0, "torso": 0, "arms": 0, "legs": 0}).duplicate()
 	u.order = m.get("order", "attack")
+	u.trait_id = m.get("trait", "steady")
+	u.morale = int(m.get("morale", 100))
+	var t: Dictionary = data.combat["traits"].get(u.trait_id, {})
+	u.base_accuracy += float(t.get("accuracy_bonus", 0.0))
+	u.damage_bonus = int(t.get("damage_bonus", 0))
 	_apply_wound_effects(u)
 	u.energy = u.max_energy
 	units.append(u)
@@ -285,6 +294,8 @@ func is_player_turn() -> bool:
 func needs_input() -> bool:
 	if not is_player_turn():
 		return false
+	if current_unit().panicking:
+		return false
 	return control_mode == "commander" or current_unit().kind == "leader"
 
 
@@ -302,6 +313,10 @@ func give_order(unit_id: int, order_id: String) -> bool:
 		return false
 	for u in units:
 		if u.id == unit_id and u.team == "player" and u.kind == "guard" and u.alive():
+			if u.morale < int(data.combat["morale"]["low"]):
+				_log("%s ignores the order. Morale is too low." % u.name)
+				_end_turn()
+				return true
 			u.order = order_id
 			caravan.members[u.member_index]["order"] = order_id
 			_log("%s orders %s: %s." % [current_unit().name, u.name, ORDERS[order_id].to_lower()])
@@ -638,7 +653,8 @@ func _strike(attacker: Unit, target: Unit, mult: float, bonus: float) -> bool:
 		_log("%s misses %s." % [attacker.name, target.name])
 		return false
 	var armor := target.armor + (2 if target.guard_turns > 0 else 0)
-	var dmg := maxi(1, roundi(rng.randi_range(int(attacker.damage[0]), int(attacker.damage[1])) * mult) - armor)
+	var roll := rng.randi_range(int(attacker.damage[0]), int(attacker.damage[1])) + attacker.damage_bonus
+	var dmg := maxi(1, roundi(roll * mult) - armor)
 	target.hp = maxi(0, target.hp - dmg)
 	_log("%s hits %s for %d." % [attacker.name, target.name, dmg])
 	if target.hp == 0:
@@ -672,6 +688,13 @@ func _start_turn() -> void:
 		if u.hp == 0:
 			_log("%s bleeds out." % u.name)
 			_on_death(u)
+	if u.team == "player" and u.kind == "guard" and not u.panicking:
+		var mo: Dictionary = data.combat["morale"]
+		var t: Dictionary = data.combat["traits"].get(u.trait_id, {})
+		var hurt := u.hp < u.max_hp * float(mo["panic_hp_fraction"])
+		if hurt and (t.get("flees_when_hurt", false) or u.morale < int(mo["low"])):
+			u.panicking = true
+			_log("%s loses their nerve!" % u.name)
 	u.energy = mini(u.max_energy, u.energy + int(_rules["energy_regen_per_turn"]))
 	for k in u.cooldowns.keys():
 		u.cooldowns[k] = maxi(0, u.cooldowns[k] - 1)
@@ -750,7 +773,10 @@ func run_ai_turn() -> bool:
 	if finished or u == null or needs_input():
 		return false
 	if u.team == "player":
-		_ai_ally(u)
+		if u.panicking:
+			_flee(u, "%s panics and flees the battle!" % u.name)
+		else:
+			_ai_ally(u)
 		_end_turn()
 		return true
 	match u.ai:
@@ -772,12 +798,17 @@ func _ai_ally(u: Unit) -> void:
 	var foes := enemies_of(u)
 	if foes.is_empty():
 		return
+	var order := u.order
+	if u.trait_id == "hothead" and order in ["retreat", "distance"]:
+		order = "attack"
+	if u.morale < int(data.combat["morale"]["low"]):
+		order = "attack"   # ignores orders
 	var leader: Unit = null
 	for o in units:
 		if o.kind == "leader" and o.alive():
 			leader = o
 	var hurt := u.hp < u.max_hp * 0.4
-	match u.order:
+	match order:
 		"retreat":
 			if hurt:
 				if _ally_try_heal(u):

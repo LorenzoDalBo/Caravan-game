@@ -18,6 +18,7 @@ var _notebook_grid: GridContainer
 var _caravan_info: Label
 var _crew_grid: GridContainer
 var _hire_row: HBoxContainer
+var _recruit_grid: GridContainer
 var _ox_label: Label
 var _buy_ox: Button
 var _sell_ox: Button
@@ -160,16 +161,22 @@ func _build_caravan_tab() -> Control:
 	crew_title.text = "\nCrew  (wounds heal slowly while fed; medicine heals one level at once)"
 	box.add_child(crew_title)
 	_crew_grid = GridContainer.new()
-	_crew_grid.columns = 7
+	_crew_grid.columns = 10
 	_crew_grid.add_theme_constant_override("h_separation", 24)
 	box.add_child(_crew_grid)
 	_hire_row = HBoxContainer.new()
 	box.add_child(_hire_row)
-	for wid in Game.data.combat["weapons"]:
-		var hire := Button.new()
-		hire.text = "Hire %s guard" % Game.data.combat["weapons"][wid]["name"].to_lower()
-		hire.pressed.connect(func(): Game.state.hire_guard(wid))
-		_hire_row.add_child(hire)
+	var ale := Button.new()
+	ale.text = "Share a cask of ale (+morale)"
+	ale.pressed.connect(func(): Game.state.share_ale())
+	_hire_row.add_child(ale)
+	var recruit_title := Label.new()
+	recruit_title.text = "\nLooking for work in town"
+	box.add_child(recruit_title)
+	_recruit_grid = GridContainer.new()
+	_recruit_grid.columns = 5
+	_recruit_grid.add_theme_constant_override("h_separation", 24)
+	box.add_child(_recruit_grid)
 	var cargo_title := Label.new()
 	cargo_title.text = "\nCargo"
 	box.add_child(cargo_title)
@@ -338,8 +345,8 @@ func _refresh_caravan() -> void:
 	var s: GameState = Game.state
 	var c := s.caravan
 	var rules: Dictionary = s.data.rules["caravan"]
-	_caravan_info.text = "Guards: %d / %d  (hire %d gold, wage %d gold per day each)\nCrew eats %d rations per day. Daily wages: %d gold.\nWagon: %d / %d kg" % [
-		c.guards, int(rules["max_guards"]), int(rules["guard_hire_cost"]),
+	_caravan_info.text = "Guards: %d / %d  (wage %d gold per day each)\nCrew eats %d rations per day. Daily wages: %d gold.\nWagon: %d / %d kg" % [
+		c.guards, int(rules["max_guards"]),
 		int(rules["guard_daily_wage"]), c.daily_rations(), c.daily_wages(),
 		roundi(c.load_weight()), roundi(c.capacity())]
 	_clear(_crew_grid)
@@ -348,7 +355,22 @@ func _refresh_caravan() -> void:
 	for i in c.members.size():
 		var m: Dictionary = c.members[i]
 		_add_label(_crew_grid, m["name"] + (" (leader)" if m["leader"] else ""), COL_GOOD)
+		if m["leader"]:
+			_add_label(_crew_grid, "", COL_DIM)
+		else:
+			var t: Dictionary = c.trait_of(m)
+			var tl := Label.new()
+			tl.text = t.get("name", "")
+			tl.tooltip_text = t.get("description", "")
+			tl.mouse_filter = Control.MOUSE_FILTER_STOP
+			tl.add_theme_color_override("font_color", COL_DIM)
+			_crew_grid.add_child(tl)
 		_add_label(_crew_grid, "Health %d / %d" % [m["hp"], m["max_hp"]], COL_GOOD if m["hp"] > m["max_hp"] / 2 else COL_DEAR)
+		if m["leader"]:
+			_add_label(_crew_grid, "", COL_DIM)
+		else:
+			var morale := int(m.get("morale", 0))
+			_add_label(_crew_grid, "Morale %d" % morale, COL_DEAR if morale < int(s.data.combat["morale"]["low"]) else COL_GOOD)
 		var wtext := CombatScreen._wound_text(m["wounds"])
 		_add_label(_crew_grid, "Wounds: " + wtext if wtext != "" else "No wounds", COL_DEAR if wtext != "" else COL_DIM)
 		var treat := Button.new()
@@ -384,8 +406,25 @@ func _refresh_caravan() -> void:
 	_buy_ox.disabled = c.oxen >= int(rules["max_oxen"]) or c.gold < ox_price or s.game_over
 	_sell_ox.text = "Sell ox (%d gold)" % (ox_price / 2)
 	_sell_ox.disabled = c.oxen <= 0 or s.game_over
-	for b in _hire_row.get_children():
-		b.disabled = c.guards >= int(rules["max_guards"]) or c.gold < int(rules["guard_hire_cost"]) or s.game_over
+	_hire_row.get_child(0).disabled = c.cargo.get("ale", 0) <= 0 or s.last_ale_day == s.day or c.guards == 0 or s.game_over
+	_clear(_recruit_grid)
+	if s.journey.is_empty() and not s.game_over:
+		var list := s.town_recruits()
+		for idx in list.size():
+			var g: Dictionary = list[idx]
+			var t: Dictionary = s.data.combat["traits"][g["trait"]]
+			_add_label(_recruit_grid, g["name"], COL_GOOD)
+			var tl := Label.new()
+			tl.text = "%s: %s" % [t["name"], t["description"]]
+			tl.add_theme_color_override("font_color", COL_DIM)
+			_recruit_grid.add_child(tl)
+			_add_label(_recruit_grid, s.data.combat["weapons"][g["weapon"]]["name"], COL_GOOD)
+			_add_label(_recruit_grid, "%d gold" % g["cost"], COL_GOOD)
+			var hire := Button.new()
+			hire.text = "Hire"
+			hire.disabled = c.guards >= int(rules["max_guards"]) or c.gold < int(g["cost"])
+			hire.pressed.connect(func(): Game.state.hire_recruit(idx))
+			_recruit_grid.add_child(hire)
 	_clear(_cargo_grid)
 	for gid in s.data.market_good_ids():
 		var n: int = c.cargo[gid]

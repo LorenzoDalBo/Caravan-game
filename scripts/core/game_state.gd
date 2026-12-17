@@ -23,6 +23,9 @@ var journey: Dictionary = {}
 var combat: CombatState = null
 ## Control mode the next battle starts in ("commander" or "leader").
 var control_mode: String = "commander"
+## Guards for hire: town id -> {"day": int, "list": [guard records with "cost"]}.
+var recruits: Dictionary = {}
+var last_ale_day: int = -1
 
 
 func _init(p_data: GameData, seed_value: int = -1) -> void:
@@ -36,7 +39,7 @@ func _init(p_data: GameData, seed_value: int = -1) -> void:
 	caravan = Caravan.new(data)
 	caravan.gold = int(start["gold"])
 	for w in start.get("guard_weapons", []):
-		caravan.add_guard(w)
+		caravan.add_guard(w, "steady")
 	caravan.oxen = int(start.get("oxen", 2))
 	caravan.cargo[data.rations["id"]] = int(start["rations"])
 	for t in data.towns:
@@ -122,8 +125,73 @@ func hire_guard(weapon: String = "sword") -> Dictionary:
 	if not data.combat["weapons"].has(weapon):
 		return _fail("Unknown weapon.")
 	caravan.gold -= cost
-	var g := caravan.add_guard(weapon)
+	var g := caravan.add_guard(weapon, roll_trait())
 	return _ok("%s joins as a %s guard for %d gold." % [g["name"], data.combat["weapons"][weapon]["name"].to_lower(), cost])
+
+
+func roll_trait() -> String:
+	var weights := {}
+	for tid in data.combat["traits"]:
+		weights[tid] = int(data.combat["traits"][tid]["weight"])
+	return CombatState._weighted_pick(weights, rng)
+
+
+## The guards looking for work in the current town (refreshed every few days).
+func town_recruits() -> Array:
+	var r: Dictionary = data.rules["caravan"]
+	var entry: Dictionary = recruits.get(current_town, {})
+	if entry.is_empty() or day - int(entry["day"]) >= int(r["recruit_refresh_days"]):
+		var list := []
+		var taken := []
+		for town_id in recruits:
+			for g in recruits[town_id]["list"]:
+				taken.append(g["name"])
+		var weapons: Array = data.combat["weapons"].keys()
+		for i in int(r["recruits_per_town"]):
+			var trait_id := roll_trait()
+			var g := caravan.make_guard(weapons[rng.randi_range(0, weapons.size() - 1)], trait_id, "", taken)
+			taken.append(g["name"])
+			g["cost"] = roundi(int(r["guard_hire_cost"]) * float(data.combat["traits"][trait_id].get("hire_cost_mult", 1.0)))
+			list.append(g)
+		entry = {"day": day, "list": list}
+		recruits[current_town] = entry
+	return entry["list"]
+
+
+func hire_recruit(index: int) -> Dictionary:
+	if game_over or not journey.is_empty():
+		return _fail("You can only hire in town.")
+	var list := town_recruits()
+	if index < 0 or index >= list.size():
+		return _fail("No such recruit.")
+	if caravan.guards >= int(data.rules["caravan"]["max_guards"]):
+		return _fail("The wagon cannot carry more guards.")
+	var g: Dictionary = list[index]
+	if caravan.gold < int(g["cost"]):
+		return _fail("%s asks %d gold to join." % [g["name"], g["cost"]])
+	caravan.gold -= int(g["cost"])
+	list.remove_at(index)
+	var member := g.duplicate(true)
+	member.erase("cost")
+	caravan.members.append(member)
+	return _ok("%s (%s) joins the caravan for %d gold." % [member["name"], data.combat["traits"][member["trait"]]["name"].to_lower(), g["cost"]])
+
+
+## Open a cask of ale for the crew: one ale, once a day, lifts every guard's morale.
+func share_ale() -> Dictionary:
+	if game_over or combat != null:
+		return _fail("Not now.")
+	if caravan.cargo.get("ale", 0) <= 0:
+		return _fail("You have no ale.")
+	if last_ale_day == day:
+		return _fail("The crew already drank today.")
+	if caravan.guards == 0:
+		return _fail("There is no one to drink with.")
+	caravan.cargo["ale"] -= 1
+	last_ale_day = day
+	for m in caravan.members:
+		caravan.change_morale(m, int(data.combat["morale"]["ale_boost"]))
+	return _ok("You open a cask of ale. Spirits rise.")
 
 
 ## Dismiss the guard at [param index] in caravan.members (default: the last one).
@@ -246,6 +314,17 @@ func finish_combat() -> Dictionary:
 	for i in fallen:
 		_log("%s died defending the caravan." % caravan.members[i]["name"])
 		caravan.remove_guard(i)
+	var mo: Dictionary = data.combat["morale"]
+	for u in c.units:
+		if u.team == "player" and u.kind == "guard" and u.escaped:
+			for m in caravan.members:
+				if m["name"] == u.name:
+					caravan.change_morale(m, int(mo["fled_battle"]))
+					_log("%s slinks back after fleeing the fight." % u.name)
+	for m in caravan.members:
+		caravan.change_morale(m, int(mo["battle_fought"]) + fallen.size() * int(mo["ally_died"]))
+		if c.victory:
+			caravan.change_morale(m, int(mo["battle_won"]))
 	if c.oxen_lost > 0:
 		caravan.oxen = maxi(0, caravan.oxen - c.oxen_lost)
 		_log("%d ox(en) died in the fight. The wagon can now carry %d kg." % [c.oxen_lost, roundi(caravan.capacity())])
@@ -338,6 +417,17 @@ func _advance_day() -> void:
 		caravan.guards -= deserters
 		_log("Day %d: %d unpaid guard(s) left the caravan." % [day, deserters])
 
+	var mo: Dictionary = data.combat["morale"]
+	if journey.is_empty():
+		for m in caravan.members:
+			caravan.change_morale(m, int(mo["daily_in_town"]))
+	# Low morale: guards may slip away at night.
+	for i in range(caravan.members.size() - 1, 0, -1):
+		var m: Dictionary = caravan.members[i]
+		if int(m.get("morale", 100)) < int(mo["low"]) and rng.randf() < float(mo["low_morale_desert_chance"]):
+			_log("Day %d: %s has had enough and deserts in the night." % [day, m["name"]])
+			caravan.remove_guard(i)
+
 	# Food.
 	var need := caravan.daily_rations()
 	var rid: String = data.rations["id"]
@@ -355,6 +445,8 @@ func _advance_day() -> void:
 		caravan.cargo[rid] = 0
 		caravan.days_without_food += 1
 		_log("Day %d: there is not enough food. The crew goes hungry." % day)
+		for m in caravan.members:
+			caravan.change_morale(m, int(mo["hungry_per_day"]))
 		for i in range(caravan.members.size() - 1, -1, -1):
 			var m: Dictionary = caravan.members[i]
 			m["hp"] = maxi(0, m["hp"] - int(rules["starving_health_loss_per_day"]))

@@ -18,7 +18,9 @@
     "fed_health_regen_per_day": 5,
     "capacity_per_ox": 150,
     "max_oxen": 2,
-    "ox_price": 100
+    "ox_price": 100,
+    "recruits_per_town": 3,
+    "recruit_refresh_days": 7
   },
   "market": {
     "produced_price_mod": 0.6,

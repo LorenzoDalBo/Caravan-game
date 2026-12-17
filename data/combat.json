@@ -414,5 +414,61 @@
     "torso_bleed_per_turn": 1,
     "daily_heal_chance": 0.2,
     "medicine_good": "medicine"
+  },
+  "traits": {
+    "steady": {
+      "name": "Steady",
+      "description": "Nothing special. Does the job.",
+      "weight": 4
+    },
+    "coward": {
+      "name": "Coward",
+      "description": "Flees a battle when badly hurt and takes deaths hard.",
+      "weight": 2,
+      "flees_when_hurt": true,
+      "morale_loss_mult": 2.0
+    },
+    "glutton": {
+      "name": "Glutton",
+      "description": "Eats two rations a day, but is big and tough.",
+      "weight": 2,
+      "rations": 2,
+      "max_hp_bonus": 10
+    },
+    "veteran": {
+      "name": "Veteran",
+      "description": "Accurate and tough; shrugs off losses. Costs more to hire.",
+      "weight": 1,
+      "accuracy_bonus": 0.05,
+      "max_hp_bonus": 10,
+      "morale_loss_mult": 0.5,
+      "hire_cost_mult": 1.5
+    },
+    "devout": {
+      "name": "Devout",
+      "description": "Prayer keeps spirits up: morale never falls below 40.",
+      "weight": 2,
+      "morale_floor": 40
+    },
+    "hothead": {
+      "name": "Hothead",
+      "description": "Hits harder but ignores orders to retreat or keep distance.",
+      "weight": 2,
+      "damage_bonus": 2
+    }
+  },
+  "morale": {
+    "start": 70,
+    "max": 100,
+    "low": 30,
+    "panic_hp_fraction": 0.5,
+    "daily_in_town": 3,
+    "hungry_per_day": -10,
+    "battle_fought": -5,
+    "battle_won": 5,
+    "ally_died": -15,
+    "fled_battle": -10,
+    "ale_boost": 15,
+    "low_morale_desert_chance": 0.15
   }
 }

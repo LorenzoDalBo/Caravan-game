@@ -278,7 +278,8 @@ func _refresh() -> void:
 		lines.append("")
 	elif combat.needs_input():
 		var weapon: Dictionary = combat.data.combat["weapons"][u.weapon]
-		lines.append("Your turn: %s (%s)" % [u.name, weapon["name"]])
+		var trait_name: String = combat.data.combat["traits"].get(u.trait_id, {}).get("name", "")
+		lines.append("Your turn: %s (%s%s)" % [u.name, weapon["name"], (", " + trait_name) if u.kind == "guard" else ""])
 		lines.append("Health %d / %d   Energy %d / %d" % [u.hp, u.max_hp, u.energy, u.max_energy])
 		if u.rooted > 0:
 			lines.append("Pinned: cannot move (%d)" % u.rooted)

@@ -42,28 +42,45 @@ func _init(data: GameData) -> void:
 	})
 
 
-func add_guard(weapon: String) -> Dictionary:
+## Adds a guard. With no [param guard_name] the next free name is used.
+func add_guard(weapon: String, trait_id: String = "steady", guard_name: String = "") -> Dictionary:
+	var g := make_guard(weapon, trait_id, guard_name)
+	members.append(g)
+	return g
+
+
+## Builds a guard record without adding it (used for recruits in town).
+func make_guard(weapon: String, trait_id: String = "steady", guard_name: String = "", taken: Array = []) -> Dictionary:
 	var crew: Dictionary = _data.combat["crew"]
-	var names: Array = crew["guard_names"]
+	if guard_name == "":
+		guard_name = next_free_name(taken)
+	var t: Dictionary = _data.combat["traits"].get(trait_id, {})
+	var max_hp := int(crew["guard"]["max_hp"]) + int(t.get("max_hp_bonus", 0))
+	return {
+		"name": guard_name, "weapon": weapon, "trait": trait_id,
+		"hp": max_hp, "max_hp": max_hp, "leader": false,
+		"wounds": _no_wounds(), "order": "attack",
+		"morale": int(_data.combat["morale"]["start"]),
+	}
+
+
+func next_free_name(taken: Array = []) -> String:
+	var names: Array = _data.combat["crew"]["guard_names"]
 	var used := {}
 	for m in members:
 		used[m["name"]] = true
-	var guard_name := ""
+	for n in taken:
+		used[n] = true
 	for i in names.size():
 		var candidate: String = names[(_name_index + i) % names.size()]
 		if not used.has(candidate):
-			guard_name = candidate
 			_name_index = (_name_index + i + 1) % names.size()
-			break
-	if guard_name == "":
-		guard_name = "Guard %d" % members.size()
-	var g := {
-		"name": guard_name, "weapon": weapon,
-		"hp": int(crew["guard"]["max_hp"]), "max_hp": int(crew["guard"]["max_hp"]), "leader": false,
-		"wounds": _no_wounds(),
-	}
-	members.append(g)
-	return g
+			return candidate
+	return "Guard %d" % (members.size() + taken.size())
+
+
+func trait_of(member: Dictionary) -> Dictionary:
+	return _data.combat["traits"].get(member.get("trait", "steady"), {})
 
 
 func remove_guard(index: int) -> void:
@@ -121,4 +138,20 @@ func daily_wages() -> int:
 
 
 func daily_rations() -> int:
-	return crew_size() * int(_data.rules["caravan"]["rations_per_person_per_day"])
+	var per := int(_data.rules["caravan"]["rations_per_person_per_day"])
+	var total := 0
+	for m in members:
+		total += int(trait_of(m).get("rations", per))
+	return total
+
+
+## Changes a guard's morale, applying their trait (loss multiplier, floor).
+func change_morale(member: Dictionary, delta: int) -> void:
+	if member.get("leader", false):
+		return
+	var t := trait_of(member)
+	var mo: Dictionary = _data.combat["morale"]
+	if delta < 0:
+		delta = roundi(delta * float(t.get("morale_loss_mult", 1.0)))
+	var floor_value := int(t.get("morale_floor", 0))
+	member["morale"] = clampi(int(member.get("morale", mo["start"])) + delta, floor_value, int(mo["max"]))
