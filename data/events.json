@@ -466,6 +466,179 @@
           "result": "You give the village a wide berth."
         }
       ]
+    },
+    {
+      "id": "ash_storm",
+      "weight": 3,
+      "terrain": [
+        "ash"
+      ],
+      "title": "Ash storm",
+      "text": "The wind lifts the grey dust of the old battlefield into a choking wall. It smells of iron and old fires.",
+      "choices": [
+        {
+          "text": "Cover your faces and push on",
+          "chance": 0.6,
+          "effects": {
+            "water": -3
+          },
+          "result": "You come out coughing and grey, but moving.",
+          "fail": {
+            "water": -3,
+            "sicken": 1
+          },
+          "fail_text": "Someone breathes in too much of it. By night they are feverish."
+        },
+        {
+          "text": "Shelter behind the wagon (1 day)",
+          "effects": {
+            "delay_days": 1,
+            "water": -2
+          },
+          "result": "A long day under canvas, drinking more than you'd like."
+        }
+      ]
+    },
+    {
+      "id": "relic_dig",
+      "weight": 2,
+      "terrain": [
+        "ash",
+        "plain"
+      ],
+      "title": "A glint in the ash",
+      "text": "Something metal catches the light just off the road. The ground around it has been dug before, and something made the diggers stop.",
+      "choices": [
+        {
+          "text": "Dig it up",
+          "chance": 0.6,
+          "effects": {
+            "good": {
+              "relics": 4
+            },
+            "delay_days": 1
+          },
+          "result": "Coins and a dented helmet badge. Collectors will love it.",
+          "fail": {
+            "ambush": "deserters"
+          },
+          "fail_text": "The last diggers didn't leave. They were waiting."
+        },
+        {
+          "text": "Leave the dead alone",
+          "effects": {
+            "morale": 2
+          },
+          "result": "Your devout guards nod approvingly."
+        }
+      ]
+    },
+    {
+      "id": "imperial_patrol",
+      "weight": 2,
+      "terrain": [
+        "road",
+        "ash",
+        "plain"
+      ],
+      "title": "Imperial patrol",
+      "text": "A dozen riders under a faded eagle banner. Their captain asks for your papers, your cargo list and, eventually, a 'contribution'.",
+      "choices": [
+        {
+          "text": "Pay the contribution (60 gold)",
+          "requires": {
+            "gold": 60
+          },
+          "effects": {
+            "gold": -60,
+            "reputation_dest": 3
+          },
+          "result": "The captain writes your name in a little book. Good things go in that book, you hope."
+        },
+        {
+          "text": "Show them a fine relic instead",
+          "requires": {
+            "good": {
+              "relics": 1
+            }
+          },
+          "effects": {
+            "good": {
+              "relics": -1
+            },
+            "reputation_dest": 6
+          },
+          "result": "The captain's eyes light up. 'For the regimental chapel,' he says, pocketing it."
+        },
+        {
+          "text": "Refuse politely",
+          "chance": 0.5,
+          "effects": {},
+          "result": "They are too tired to argue today.",
+          "fail": {
+            "good_random_loss": 0.2
+          },
+          "fail_text": "They 'inspect' your cargo and some of it doesn't come back."
+        }
+      ]
+    },
+    {
+      "id": "protection",
+      "weight": 2,
+      "terrain": [
+        "road",
+        "forest"
+      ],
+      "title": "A friendly offer",
+      "text": "A well-dressed woman rides alongside. 'Lovely wagon. It would be a shame if something happened to it. For 50 gold, nothing will.'",
+      "choices": [
+        {
+          "text": "Pay her (50 gold)",
+          "requires": {
+            "gold": 50
+          },
+          "effects": {
+            "gold": -50
+          },
+          "result": "She tips her hat. The rest of the road is suspiciously peaceful."
+        },
+        {
+          "text": "Tell her where to go",
+          "effects": {
+            "ambush": "thieves"
+          },
+          "result": "She smiles. That night, quick hands come for the cargo."
+        }
+      ]
+    },
+    {
+      "id": "fur_trapper",
+      "weight": 2,
+      "terrain": [
+        "forest"
+      ],
+      "title": "A trapper's camp",
+      "text": "A trapper with more furs than sense offers a trade: his pelts for your food. He has been out here a long time.",
+      "choices": [
+        {
+          "text": "Trade 10 rations for 5 furs",
+          "requires": {
+            "rations": 10
+          },
+          "effects": {
+            "rations": -10,
+            "good": {
+              "furs": 5
+            }
+          },
+          "result": "He eats the first ration before you've finished loading the furs."
+        },
+        {
+          "text": "No thanks",
+          "effects": {},
+          "result": "He shrugs and goes back to scraping a hide."
+        }
+      ]
     }
   ]
 }

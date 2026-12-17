@@ -92,6 +92,36 @@
         "volley",
         "disengage"
       ]
+    },
+    "axe": {
+      "name": "Axe",
+      "range": 1,
+      "damage": [
+        10,
+        16
+      ],
+      "accuracy_bonus": -0.05,
+      "skills": [
+        "rend",
+        "whirlwind",
+        "sunder",
+        "brace"
+      ]
+    },
+    "crossbow": {
+      "name": "Crossbow",
+      "range": 7,
+      "damage": [
+        9,
+        15
+      ],
+      "accuracy_bonus": 0.0,
+      "skills": [
+        "steady_aim",
+        "piercing_bolt",
+        "kneecap",
+        "fall_back"
+      ]
     }
   },
   "skills": {
@@ -206,6 +236,84 @@
       "kind": "dash",
       "range": 2,
       "description": "Leap up to 2 tiles to a free spot."
+    },
+    "rend": {
+      "name": "Rend",
+      "energy": 8,
+      "cooldown": 3,
+      "kind": "attack",
+      "range": 1,
+      "damage_mult": 1.2,
+      "force_wound": "torso",
+      "description": "A ragged chop that always leaves a bleeding wound."
+    },
+    "whirlwind": {
+      "name": "Whirlwind",
+      "energy": 12,
+      "cooldown": 5,
+      "kind": "cleave",
+      "range": 1,
+      "damage_mult": 1.0,
+      "description": "Spin and hit every adjacent enemy at full strength."
+    },
+    "sunder": {
+      "name": "Sunder",
+      "energy": 8,
+      "cooldown": 3,
+      "kind": "attack",
+      "range": 1,
+      "damage_mult": 1.3,
+      "armor_pierce": true,
+      "description": "Split armour: ignores the target's armour."
+    },
+    "brace": {
+      "name": "Brace",
+      "energy": 6,
+      "cooldown": 4,
+      "kind": "guard",
+      "range": 0,
+      "turns": 2,
+      "defense": 0.2,
+      "description": "Plant your feet: more dodge and armour for 2 turns."
+    },
+    "steady_aim": {
+      "name": "Steady Aim",
+      "energy": 8,
+      "cooldown": 4,
+      "kind": "attack",
+      "range": 9,
+      "damage_mult": 1.6,
+      "accuracy_bonus": 0.25,
+      "description": "A slow, sure shot at long range."
+    },
+    "piercing_bolt": {
+      "name": "Piercing Bolt",
+      "energy": 8,
+      "cooldown": 3,
+      "kind": "attack",
+      "range": 7,
+      "damage_mult": 1.3,
+      "armor_pierce": true,
+      "description": "A heavy bolt that ignores armour."
+    },
+    "kneecap": {
+      "name": "Kneecap",
+      "energy": 8,
+      "cooldown": 4,
+      "kind": "attack",
+      "range": 7,
+      "damage_mult": 0.7,
+      "root_turns": 3,
+      "force_wound": "legs",
+      "description": "A low shot that pins the target and wounds a leg."
+    },
+    "fall_back": {
+      "name": "Fall Back",
+      "energy": 6,
+      "cooldown": 4,
+      "kind": "dash",
+      "range": 2,
+      "description": "Scramble up to 2 tiles to a free spot."
     }
   },
   "enemies": {
@@ -285,6 +393,64 @@
         0
       ],
       "color": "#7a7a80"
+    },
+    "deserter": {
+      "name": "Deserter",
+      "max_hp": 40,
+      "damage": [
+        7,
+        12
+      ],
+      "range": 1,
+      "accuracy": 0.75,
+      "dodge": 0.05,
+      "armor": 3,
+      "initiative": 7,
+      "ai": "melee",
+      "gold": [
+        15,
+        35
+      ],
+      "color": "#8c5a46"
+    },
+    "deserter_crossbow": {
+      "name": "Deserter Crossbowman",
+      "max_hp": 32,
+      "damage": [
+        8,
+        13
+      ],
+      "range": 6,
+      "accuracy": 0.7,
+      "dodge": 0.05,
+      "armor": 2,
+      "initiative": 6,
+      "ai": "ranged",
+      "gold": [
+        10,
+        30
+      ],
+      "color": "#a0784a"
+    },
+    "boar": {
+      "name": "Wild Boar",
+      "max_hp": 42,
+      "damage": [
+        8,
+        14
+      ],
+      "range": 1,
+      "accuracy": 0.65,
+      "dodge": 0.05,
+      "armor": 2,
+      "initiative": 10,
+      "ai": "beast",
+      "flee_below": 0.2,
+      "gold": [
+        0,
+        0
+      ],
+      "color": "#5e4a3a"
     }
   },
   "maps": {
@@ -329,6 +495,20 @@
       "................",
       "E..............E",
       "EE............EE"
+    ],
+    "ash": [
+      "EE...#......+.EE",
+      "E.....+...#....E",
+      "..#.......+.....",
+      ".....++.........",
+      "...+....P...#...",
+      "======PWWOP=====",
+      "=======WWO======",
+      ".......P....+...",
+      "..+..#..........",
+      "........##...+..",
+      "E...+..........E",
+      "EE.....#.....+EE"
     ]
   },
   "map_legend": {
@@ -339,7 +519,8 @@
     "W": "wagon",
     "O": "ox (an ox unit if the caravan has one, else road)",
     "P": "player_spawn",
-    "E": "enemy_spawn"
+    "E": "enemy_spawn",
+    "+": "dead tree (blocks like a tree)"
   },
   "oxen": {
     "name": "Ox",
@@ -378,6 +559,25 @@
       },
       "min": 3,
       "max": 6
+    },
+    "deserters": {
+      "name": "Deserters",
+      "intro": "Men in what used to be imperial colours step onto the road. They want your wagon, and they know how to take it.",
+      "weights": {
+        "deserter": 3,
+        "deserter_crossbow": 2
+      },
+      "min": 2,
+      "max": 4
+    },
+    "boars": {
+      "name": "Wild boars",
+      "intro": "Something big crashes through the undergrowth, squealing. The oxen panic.",
+      "weights": {
+        "boar": 1
+      },
+      "min": 1,
+      "max": 3
     }
   },
   "terrain_ambushes": {
@@ -389,12 +589,19 @@
     "forest": {
       "bandits": 2,
       "thieves": 1,
-      "wolves": 5
+      "wolves": 5,
+      "boars": 2
     },
     "plain": {
       "bandits": 4,
       "thieves": 2,
-      "wolves": 2
+      "wolves": 2,
+      "deserters": 1
+    },
+    "ash": {
+      "deserters": 4,
+      "bandits": 2,
+      "thieves": 1
     }
   },
   "wounds": {

@@ -67,6 +67,8 @@ func _init() -> void:
 		"test_thirst_hurts_more_than_hunger",
 		"test_disease_spreads_and_medicine_cures",
 		"test_faction_reputation_spreads",
+		"test_new_weapon_skills",
+		"test_every_terrain_has_a_working_battle",
 		"test_save_and_load_round_trip",
 		"test_cannot_save_on_the_road",
 	]
@@ -96,8 +98,8 @@ func _new_state() -> GameState:
 func test_data_is_valid() -> void:
 	var d := GameData.load_default()
 	_check(d.validate().is_empty(), "validate() reports problems: %s" % [d.validate()])
-	_check(d.goods.size() == 8, "expected 8 trade goods, got %d" % d.goods.size())
-	_check(d.towns.size() == 5, "expected 5 towns, got %d" % d.towns.size())
+	_check(d.goods.size() >= 8, "expected at least 8 trade goods, got %d" % d.goods.size())
+	_check(d.towns.size() >= 5, "expected at least 5 towns, got %d" % d.towns.size())
 	# Every town is reachable from the start.
 	var seen := {d.rules["start"]["town"]: true}
 	var frontier: Array = seen.keys()
@@ -858,6 +860,7 @@ func test_every_event_choice_resolves() -> void:
 			s.caravan.cargo["medicine"] = 5
 			s.caravan.cargo["ale"] = 5
 			s.caravan.cargo["rations"] = 50
+			s.caravan.cargo["relics"] = 2
 			s.journey = {"from": "ashford", "to": "pinewatch", "days_left": 2}
 			_force_event(s, e["id"])
 			_check(s.choice_block_reason(i) == "", "%s choice %d affordable" % [e["id"], i])
@@ -958,3 +961,51 @@ func test_faction_reputation_spreads() -> void:
 	s.change_reputation("saltmere", 20)
 	_check(s.get_reputation("vell_crossing") == 10, "guild towns share half the reputation")
 	_check(s.get_reputation("ashford") == 0, "other factions do not care")
+
+
+# --- Phase 5 content ------------------------------------------------------------------------
+
+func test_new_weapon_skills() -> void:
+	var s := _new_state()
+	s.caravan.members[0]["weapon"] = "axe"
+	var c := _combat_from(s, ["deserter"])
+	while c.current_unit().kind != "leader":
+		if c.needs_input():
+			c.wait()
+		else:
+			c.run_ai_turn()
+	var u := c.current_unit()
+	var foe = c.units.filter(func(x): return x.team == "enemy")[0]
+	for d in CombatState.DIRS:
+		if c.is_free(u.pos + d):
+			foe.pos = u.pos + d
+			break
+	u.accuracy = 5.0
+	foe.hp = 999
+	foe.max_hp = 999
+	var before: int = foe.wounds["torso"]
+	_check(c.use_skill("rend", foe.pos), "rend usable")
+	_check(foe.wounds["torso"] == before + 1, "rend always wounds the torso")
+	# Sunder ignores armour: compare against the minimum possible damage.
+	while c.current_unit() != u:
+		if c.needs_input():
+			c.wait()
+		else:
+			c.run_ai_turn()
+	foe.armor = 50
+	var hp: int = foe.hp
+	_check(c.use_skill("sunder", foe.pos), "sunder usable")
+	_check(hp - foe.hp >= 10, "sunder ignores armour")
+
+
+func test_every_terrain_has_a_working_battle() -> void:
+	var d := GameData.load_default()
+	for terrain in d.combat["terrain_ambushes"]:
+		var s := _new_state()
+		s.caravan.guards = 3
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 21
+		var c := CombatState.create_ambush(s.data, s.caravan, terrain, 0.4, rng)
+		_check(c.map_id == terrain, "%s map used" % terrain)
+		_play_out(c)
+		_check(c.finished, "%s battle finishes" % terrain)

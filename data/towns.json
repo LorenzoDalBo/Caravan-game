@@ -14,7 +14,8 @@
       ],
       "consumes": [
         "iron",
-        "timber"
+        "timber",
+        "furs"
       ],
       "ration_price_mod": 1.0,
       "water_price_mod": 1.2,
@@ -96,11 +97,74 @@
       "consumes": [
         "iron",
         "medicine",
-        "grain"
+        "grain",
+        "relics"
       ],
       "ration_price_mod": 0.9,
       "water_price_mod": 0.5,
       "faction": "guild"
+    },
+    {
+      "id": "cinderfall",
+      "name": "Cinderfall",
+      "description": "A scavenger camp on the old battlefield, half tents and half ruins. Everyone here digs, and nobody asks what for.",
+      "map_position": [
+        300,
+        545
+      ],
+      "produces": [
+        "relics"
+      ],
+      "consumes": [
+        "grain",
+        "ale",
+        "medicine"
+      ],
+      "ration_price_mod": 1.6,
+      "water_price_mod": 1.8,
+      "faction": "imperial"
+    },
+    {
+      "id": "rookhaven",
+      "name": "Rookhaven",
+      "description": "A stone village clinging to the north slopes. Sheep, crows, and a wind that never stops.",
+      "map_position": [
+        200,
+        120
+      ],
+      "produces": [
+        "wool",
+        "furs"
+      ],
+      "consumes": [
+        "tallow",
+        "salt",
+        "medicine"
+      ],
+      "ration_price_mod": 1.2,
+      "water_price_mod": 0.7,
+      "faction": "clans"
+    },
+    {
+      "id": "eastwatch",
+      "name": "Eastwatch",
+      "description": "The Order's last chapterhouse before the deep woods. Pilgrims, trappers and very quiet monks.",
+      "map_position": [
+        770,
+        150
+      ],
+      "produces": [
+        "furs",
+        "medicine"
+      ],
+      "consumes": [
+        "iron",
+        "grain",
+        "relics"
+      ],
+      "ration_price_mod": 1.3,
+      "water_price_mod": 0.5,
+      "faction": "order"
     }
   ],
   "routes": [
@@ -151,6 +215,55 @@
       "to": "vell_crossing",
       "days": 3,
       "danger": 0.3,
+      "terrain": "forest"
+    },
+    {
+      "from": "saltmere",
+      "to": "cinderfall",
+      "days": 3,
+      "danger": 0.45,
+      "terrain": "ash"
+    },
+    {
+      "from": "cinderfall",
+      "to": "vell_crossing",
+      "days": 3,
+      "danger": 0.4,
+      "terrain": "ash"
+    },
+    {
+      "from": "rookhaven",
+      "to": "greyhold",
+      "days": 4,
+      "danger": 0.3,
+      "terrain": "road"
+    },
+    {
+      "from": "rookhaven",
+      "to": "saltmere",
+      "days": 4,
+      "danger": 0.25,
+      "terrain": "forest"
+    },
+    {
+      "from": "rookhaven",
+      "to": "ashford",
+      "days": 4,
+      "danger": 0.2,
+      "terrain": "plain"
+    },
+    {
+      "from": "eastwatch",
+      "to": "greyhold",
+      "days": 3,
+      "danger": 0.4,
+      "terrain": "forest"
+    },
+    {
+      "from": "eastwatch",
+      "to": "pinewatch",
+      "days": 3,
+      "danger": 0.45,
       "terrain": "forest"
     }
   ],

@@ -20,7 +20,7 @@ const DIRS: Array[Vector2i] = [
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
 ]
 const NO_TILE := Vector2i(-1, -1)
-const BLOCKING := ["#", "T", "W"]   ## Terrain that stops movement and arrows.
+const BLOCKING := ["#", "T", "W", "+"]   ## Terrain that stops movement and arrows.
 const WOUND_PARTS := ["head", "torso", "arms", "legs"]
 const ORDERS := {
 	"attack": "Attack nearest",
@@ -562,7 +562,7 @@ func _apply_skill(u: Unit, skill_id: String, target_pos: Vector2i) -> void:
 	match s["kind"]:
 		"attack":
 			var t := unit_at(target_pos)
-			if _strike(u, t, mult, bonus) and s.has("root_turns") and t.alive():
+			if _strike(u, t, mult, bonus, s) and s.has("root_turns") and t.alive():
 				t.rooted = maxi(t.rooted, int(s["root_turns"]))
 				_log("%s is pinned in place." % t.name)
 		"cleave":
@@ -629,8 +629,11 @@ func _maybe_wound(target: Unit, dmg: int) -> void:
 	var heavy := dmg >= target.max_hp * float(_wound_rules["heavy_hit_fraction"])
 	if not heavy and rng.randf() >= float(_wound_rules["chance_per_hit"]):
 		return
-	var part := _weighted_pick(_wound_rules["parts"], rng)
-	if target.wounds[part] >= int(_wound_rules["max_level"]):
+	_wound(target, _weighted_pick(_wound_rules["parts"], rng))
+
+
+func _wound(target: Unit, part: String) -> void:
+	if target.kind == "ox" or target.wounds[part] >= int(_wound_rules["max_level"]):
 		return
 	target.wounds[part] += 1
 	_apply_wound_effects(target)
@@ -649,19 +652,23 @@ func _move_unit(u: Unit, p: Vector2i) -> bool:
 # --- Combat resolution ---------------------------------------------------------
 
 ## Rolls one attack. Returns true on a hit.
-func _strike(attacker: Unit, target: Unit, mult: float, bonus: float) -> bool:
+func _strike(attacker: Unit, target: Unit, mult: float, bonus: float, opts: Dictionary = {}) -> bool:
 	if target == null or not target.alive():
 		return false
 	if rng.randf() > hit_chance(attacker, target, bonus):
 		_log("%s misses %s." % [attacker.name, target.name])
 		return false
 	var armor := target.armor + (2 if target.guard_turns > 0 else 0)
+	if opts.get("armor_pierce", false):
+		armor = 0
 	var roll := rng.randi_range(int(attacker.damage[0]), int(attacker.damage[1])) + attacker.damage_bonus
 	var dmg := maxi(1, roundi(roll * mult) - armor)
 	target.hp = maxi(0, target.hp - dmg)
 	_log("%s hits %s for %d." % [attacker.name, target.name, dmg])
 	if target.hp == 0:
 		_on_death(target)
+	elif opts.has("force_wound"):
+		_wound(target, opts["force_wound"])
 	else:
 		_maybe_wound(target, dmg)
 	return true

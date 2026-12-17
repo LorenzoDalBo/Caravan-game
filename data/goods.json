@@ -55,6 +55,20 @@
       "weight": 1.0,
       "base_price": 40,
       "description": "Light against long nights."
+    },
+    {
+      "id": "furs",
+      "name": "Furs",
+      "weight": 3.0,
+      "base_price": 40,
+      "description": "Wolf, fox and marten pelts, scraped and salted."
+    },
+    {
+      "id": "relics",
+      "name": "Old Relics",
+      "weight": 1.0,
+      "base_price": 70,
+      "description": "Imperial coins, badges and trinkets dug from the ash. Collectors pay well; priests pay better."
     }
   ],
   "rations": {

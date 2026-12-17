@@ -41,7 +41,12 @@ crew eats, or one level at a time with a unit of medicine.
 - *Factions*: each town belongs to a faction (Merchant Guild, Highland Clans, Imperial
   Remnant, Order of the Well); towns of the same faction share half of any reputation change.
 
-Free mode: no win condition. The run ends if the leader dies, in battle or of hunger.
+**Phase 5 (content, first pass).** Eight towns (new: Cinderfall on the ash plains,
+Rookhaven in the north, Eastwatch in the deep woods), ten trade goods (new: furs and old
+relics), a fourth battle terrain (ash, with dead trees), axe and crossbow with four skills
+each (some ignore armour or force wounds), deserters and wild boars, and nineteen road events.
+
+Free mode: no win condition. The run ends if the leader dies, in battle, of hunger or of thirst.
 
 ## Requirements
 

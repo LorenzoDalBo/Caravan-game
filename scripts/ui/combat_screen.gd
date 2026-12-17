@@ -16,7 +16,13 @@ const TERRAIN_COLORS := {
 	"#": Color(0.42, 0.42, 0.44),
 	"T": Color(0.10, 0.22, 0.12),
 	"W": Color(0.45, 0.30, 0.16),
+	"+": Color(0.24, 0.22, 0.20),
 	"O": Color(0.55, 0.45, 0.35),
+}
+const GROUND_BY_MAP := {
+	"forest": Color(0.16, 0.22, 0.13),
+	"plain": Color(0.30, 0.30, 0.17),
+	"ash": Color(0.26, 0.25, 0.23),
 }
 const ENEMY_DELAY := 0.25
 
@@ -203,13 +209,19 @@ func _draw_grid() -> void:
 		for x in combat.width:
 			var p := Vector2i(x, y)
 			var r := Rect2(Vector2(x, y) * CELL, Vector2(CELL, CELL))
-			_grid.draw_rect(r, TERRAIN_COLORS.get(combat.terrain(p), Color.BLACK))
+			var ground: Color = TERRAIN_COLORS.get(combat.terrain(p), Color.BLACK)
+			if combat.terrain(p) == ".":
+				ground = GROUND_BY_MAP.get(combat.map_id, ground)
+			_grid.draw_rect(r, ground)
 			_grid.draw_rect(r, Color(0, 0, 0, 0.25), false, 1.0)
 			match combat.terrain(p):
 				"T":
 					_grid.draw_circle(r.get_center(), CELL * 0.35, Color(0.13, 0.32, 0.15))
 				"#":
 					_grid.draw_rect(r.grow(-6), Color(0.55, 0.55, 0.57))
+				"+":
+					_grid.draw_line(r.get_center() + Vector2(0, 14), r.get_center() - Vector2(0, 14), Color(0.12, 0.1, 0.09), 4)
+					_grid.draw_line(r.get_center() - Vector2(0, 4), r.get_center() + Vector2(10, -12), Color(0.12, 0.1, 0.09), 3)
 
 	# Highlights for the active player unit.
 	if combat.needs_input():
@@ -258,7 +270,7 @@ func _unit_letter(u) -> String:
 		return "L" if u.kind == "leader" else u.weapon.substr(0, 1).to_upper()
 	if u.kind == "ox":
 		return "ox"
-	return {"bandit": "b", "bandit_archer": "a", "cutpurse": "c", "wolf": "w"}.get(u.kind, "?")
+	return {"bandit": "b", "bandit_archer": "a", "cutpurse": "c", "wolf": "w", "deserter": "d", "deserter_crossbow": "x", "boar": "B"}.get(u.kind, "?")
 
 
 # --- Side panel --------------------------------------------------------------

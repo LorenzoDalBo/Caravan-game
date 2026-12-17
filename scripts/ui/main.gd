@@ -96,7 +96,7 @@ func _build() -> void:
 	_tabs.tab_changed.connect(func(_i): _refresh())
 
 	_log = RichTextLabel.new()
-	_log.custom_minimum_size = Vector2(0, 110)
+	_log.custom_minimum_size = Vector2(0, 80)
 	_log.scroll_following = true
 	_log.add_theme_color_override("default_color", COL_DIM)
 	root.add_child(_log)

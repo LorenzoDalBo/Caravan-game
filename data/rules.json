@@ -27,7 +27,8 @@
     "terrain_water_mult": {
       "road": 1.0,
       "forest": 0.5,
-      "plain": 1.5
+      "plain": 1.5,
+      "ash": 1.5
     }
   },
   "market": {
