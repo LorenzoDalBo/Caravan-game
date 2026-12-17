@@ -77,6 +77,7 @@ func _build() -> void:
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 17)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.clip_text = true
 	top.add_child(_status)
 	for spec in [["Save", _on_save], ["Load", _on_load], ["New game", func(): Game.new_game()]]:
 		var b := Button.new()
@@ -158,8 +159,11 @@ func _build_notebook_tab() -> Control:
 
 
 func _build_caravan_tab() -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.name = "Caravan"
 	var box := VBoxContainer.new()
-	box.name = "Caravan"
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
 	_caravan_info = Label.new()
 	box.add_child(_caravan_info)
 	var ox_row := HBoxContainer.new()
@@ -176,7 +180,7 @@ func _build_caravan_tab() -> Control:
 	crew_title.text = "\nCrew  (wounds heal slowly while fed; medicine heals one level at once)"
 	box.add_child(crew_title)
 	_crew_grid = GridContainer.new()
-	_crew_grid.columns = 10
+	_crew_grid.columns = 9
 	_crew_grid.add_theme_constant_override("h_separation", 24)
 	box.add_child(_crew_grid)
 	_hire_row = HBoxContainer.new()
@@ -199,7 +203,7 @@ func _build_caravan_tab() -> Control:
 	_cargo_grid.columns = 3
 	_cargo_grid.add_theme_constant_override("h_separation", 24)
 	box.add_child(_cargo_grid)
-	return box
+	return scroll
 
 
 func _build_contracts_tab() -> Control:
