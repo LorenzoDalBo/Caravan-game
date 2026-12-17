@@ -469,6 +469,8 @@
     "ally_died": -15,
     "fled_battle": -10,
     "ale_boost": 15,
-    "low_morale_desert_chance": 0.15
+    "low_morale_desert_chance": 0.15,
+    "thirsty_per_day": -15,
+    "sick_per_day": -3
   }
 }

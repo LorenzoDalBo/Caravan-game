@@ -68,6 +68,7 @@ class Unit:
 	var morale: int = 100
 	var damage_bonus: int = 0
 	var panicking: bool = false
+	var sick: bool = false
 
 	func alive() -> bool:
 		return hp > 0 and not escaped
@@ -214,6 +215,7 @@ func _add_crew_unit(member_index: int, pos: Vector2i) -> void:
 	u.wounds = m.get("wounds", {"head": 0, "torso": 0, "arms": 0, "legs": 0}).duplicate()
 	u.order = m.get("order", "attack")
 	u.trait_id = m.get("trait", "steady")
+	u.sick = int(m.get("sick", 0)) > 0
 	u.morale = int(m.get("morale", 100))
 	var t: Dictionary = data.combat["traits"].get(u.trait_id, {})
 	u.base_accuracy += float(t.get("accuracy_bonus", 0.0))
@@ -613,10 +615,11 @@ func _lunge_landing(u: Unit, target: Unit) -> Vector2i:
 ## Recomputes accuracy, dodge and max energy from base stats and wounds.
 func _apply_wound_effects(u: Unit) -> void:
 	var w := _wound_rules
-	u.accuracy = u.base_accuracy + u.wounds["arms"] * float(w["arms_accuracy"])
+	var dz: Dictionary = data.rules["disease"]
+	u.accuracy = u.base_accuracy + u.wounds["arms"] * float(w["arms_accuracy"]) + (float(dz["combat_accuracy"]) if u.sick else 0.0)
 	u.dodge = maxf(0.0, u.base_dodge + u.wounds["legs"] * float(w["legs_dodge"]))
 	if u.base_max_energy > 0:
-		u.max_energy = maxi(5, u.base_max_energy + u.wounds["head"] * int(w["head_max_energy"]))
+		u.max_energy = maxi(5, u.base_max_energy + u.wounds["head"] * int(w["head_max_energy"]) + (int(dz["combat_max_energy"]) if u.sick else 0))
 		u.energy = mini(u.energy, u.max_energy)
 
 

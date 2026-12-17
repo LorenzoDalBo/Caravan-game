@@ -129,6 +129,25 @@ func rations() -> int:
 	return cargo[_data.rations["id"]]
 
 
+func water() -> int:
+	return cargo.get(_data.water.get("id", ""), 0)
+
+
+## Water barrels the crew drinks per day on a road of the given terrain.
+func daily_water(terrain: String = "road") -> int:
+	var r: Dictionary = _data.rules["caravan"]
+	var mult := float(r.get("terrain_water_mult", {}).get(terrain, 1.0))
+	return ceili(crew_size() * int(r.get("water_per_person_per_day", 1)) * mult)
+
+
+func sick_count() -> int:
+	var n := 0
+	for m in members:
+		if int(m.get("sick", 0)) > 0:
+			n += 1
+	return n
+
+
 ## Leader plus guards.
 func crew_size() -> int:
 	return members.size()

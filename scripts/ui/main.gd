@@ -177,7 +177,7 @@ func _build_caravan_tab() -> Control:
 	_sell_ox.pressed.connect(func(): Game.state.sell_ox())
 	ox_row.add_child(_sell_ox)
 	var crew_title := Label.new()
-	crew_title.text = "\nCrew  (wounds heal slowly while fed; medicine heals one level at once)"
+	crew_title.text = "\nCrew  (wounds heal slowly while fed and watered; medicine cures a fever or heals one wound level)"
 	box.add_child(crew_title)
 	_crew_grid = GridContainer.new()
 	_crew_grid.columns = 9
@@ -258,7 +258,12 @@ func _refresh_contracts() -> void:
 	_add_label(_contracts_box, "", COL_DIM)
 	_add_label(_contracts_box, "Reputation (better prices and contracts; earned by contracts and by selling towns what they need)", COL_GOOD)
 	for t in s.data.towns:
-		_add_label(_contracts_box, "%s: %s" % [t["name"], s.reputation_name(t["id"])], COL_DIM)
+		var f := s.data.town_faction(t["id"])
+		_add_label(_contracts_box, "%s (%s): %s" % [t["name"], s.data.faction_name(f), s.reputation_name(t["id"])], COL_DIM)
+	_add_label(_contracts_box, "", COL_DIM)
+	_add_label(_contracts_box, "Factions (towns of the same faction share half of any reputation change)", COL_GOOD)
+	for fid in s.data.factions:
+		_add_label(_contracts_box, "%s: %s" % [s.data.faction_name(fid), s.data.factions[fid]["description"]], COL_DIM)
 
 
 func _build_game_over() -> void:
@@ -290,9 +295,10 @@ func _refresh() -> void:
 	var s: GameState = Game.state
 	var c := s.caravan
 	var food_days := c.rations() / maxi(1, c.daily_rations())
-	_status.text = "Day %d  |  %s  |  Gold %d  |  Load %d / %d kg  |  Rations %d (%d days)  |  Oxen %d  |  Guards %d  |  Your health %d" % [
+	var water_days := c.water() / maxi(1, c.daily_water())
+	_status.text = "Day %d  |  %s  |  Gold %d  |  Load %d / %d kg  |  Food %d (%dd)  |  Water %d (%dd)  |  Oxen %d  |  Guards %d  |  Health %d" % [
 		s.day, s.data.town_name(s.current_town), c.gold, roundi(c.load_weight()), roundi(c.capacity()),
-		c.rations(), food_days, c.oxen, c.guards, c.leader_health]
+		c.rations(), food_days, c.water(), water_days, c.oxen, c.guards, c.leader_health]
 	_refresh_market()
 	_refresh_travel()
 	_map.queue_redraw()
@@ -366,9 +372,12 @@ func _refresh_travel() -> void:
 		var danger := s.data.route_danger(s.current_town, target)
 		var terrain := s.data.route_terrain(s.current_town, target)
 		var food := days * s.caravan.daily_rations()
+		var drink := days * s.caravan.daily_water(terrain)
 		var wages := days * s.caravan.daily_wages()
-		text += "Journey: %d days\nRoad: %s, danger %s\nRations needed: %d (you have %d)\nWages: %d gold (you have %d)" % [
-			days, terrain, _danger_word(danger), food, s.caravan.rations(), wages, s.caravan.gold]
+		text += "Journey: %d days\nRoad: %s, danger %s\nRations needed: %d (you have %d)\nWater needed: %d (you have %d)\nWages: %d gold (you have %d)" % [
+			days, terrain, _danger_word(danger), food, s.caravan.rations(), drink, s.caravan.water(), wages, s.caravan.gold]
+		if drink > s.caravan.water():
+			text += "\n\nWarning: not enough water. Thirst kills faster than hunger."
 		if food > s.caravan.rations():
 			text += "\n\nWarning: not enough food. The crew will starve on the road."
 		if wages > s.caravan.gold:
@@ -424,9 +433,9 @@ func _refresh_caravan() -> void:
 	var s: GameState = Game.state
 	var c := s.caravan
 	var rules: Dictionary = s.data.rules["caravan"]
-	_caravan_info.text = "Guards: %d / %d  (wage %d gold per day each)\nCrew eats %d rations per day. Daily wages: %d gold.\nWagon: %d / %d kg" % [
+	_caravan_info.text = "Guards: %d / %d  (wage %d gold per day each)\nCrew eats %d rations per day and drinks %d water per day on the road (more on plains, less in forests).\nDaily wages: %d gold.\nWagon: %d / %d kg" % [
 		c.guards, int(rules["max_guards"]),
-		int(rules["guard_daily_wage"]), c.daily_rations(), c.daily_wages(),
+		int(rules["guard_daily_wage"]), c.daily_rations(), c.daily_water(), c.daily_wages(),
 		roundi(c.load_weight()), roundi(c.capacity())]
 	_clear(_crew_grid)
 	var weapons: Dictionary = s.data.combat["weapons"]
@@ -444,7 +453,8 @@ func _refresh_caravan() -> void:
 			tl.mouse_filter = Control.MOUSE_FILTER_STOP
 			tl.add_theme_color_override("font_color", COL_DIM)
 			_crew_grid.add_child(tl)
-		_add_label(_crew_grid, "Health %d / %d" % [m["hp"], m["max_hp"]], COL_GOOD if m["hp"] > m["max_hp"] / 2 else COL_DEAR)
+		var sick := int(m.get("sick", 0)) > 0
+		_add_label(_crew_grid, "Health %d / %d%s" % [m["hp"], m["max_hp"], "  FEVER" if sick else ""], COL_GOOD if m["hp"] > m["max_hp"] / 2 and not sick else COL_DEAR)
 		if m["leader"]:
 			_add_label(_crew_grid, "", COL_DIM)
 		else:
@@ -454,7 +464,7 @@ func _refresh_caravan() -> void:
 		_add_label(_crew_grid, "Wounds: " + wtext if wtext != "" else "No wounds", COL_DEAR if wtext != "" else COL_DIM)
 		var treat := Button.new()
 		treat.text = "Treat (1 medicine)"
-		treat.disabled = wtext == "" or c.cargo.get("medicine", 0) <= 0
+		treat.disabled = (wtext == "" and not sick) or c.cargo.get("medicine", 0) <= 0
 		treat.pressed.connect(func(): Game.state.treat(i))
 		_crew_grid.add_child(treat)
 		var pick := OptionButton.new()

@@ -11,11 +11,12 @@ const DAYS := 100
 func _init() -> void:
 	var s := GameState.new(GameData.load_default())
 	s.ambushes_enabled = false   # trade only; see combat_sim.gd for battles
+	s.events_enabled = false
 	var trips := 0
 	while s.day < DAYS and not s.game_over:
 		var rid: String = s.data.rations["id"]
 		for gid in s.data.market_good_ids():
-			if gid != rid and s.caravan.cargo[gid] > 0:
+			if not s.data.is_supply(gid) and s.caravan.cargo[gid] > 0:
 				s.sell(gid, s.caravan.cargo[gid])
 		# Pick best (good, neighbour) by profit per day for a full wagon.
 		var best := {"score": 0.0}
@@ -25,8 +26,11 @@ func _init() -> void:
 			var food := maxi(0, need - s.caravan.rations())
 			if food > 0:
 				s.buy(rid, mini(food, s.max_buyable(rid)))
+			var drink := maxi(0, days * s.caravan.daily_water("plain") + 2 - s.caravan.water())
+			if drink > 0:
+				s.buy("water", mini(drink, s.max_buyable("water")))
 			for gid in s.data.market_good_ids():
-				if gid == rid:
+				if s.data.is_supply(gid):
 					continue
 				var max_q := s.max_buyable(gid)
 				var q := 5

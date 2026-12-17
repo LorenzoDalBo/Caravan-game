@@ -63,6 +63,10 @@ func _init() -> void:
 		"test_event_data_valid",
 		"test_event_interrupts_and_resumes_travel",
 		"test_every_event_choice_resolves",
+		"test_water_used_on_the_road_only",
+		"test_thirst_hurts_more_than_hunger",
+		"test_disease_spreads_and_medicine_cures",
+		"test_faction_reputation_spreads",
 		"test_save_and_load_round_trip",
 		"test_cannot_save_on_the_road",
 	]
@@ -899,3 +903,58 @@ func test_cannot_save_on_the_road() -> void:
 	s.travel("pinewatch")
 	_check(not s.can_save(), "no saving mid-battle")
 	s.data.combat["rules"]["base_ambush_chance_per_day"] = 0.35
+
+
+# --- Survival and factions ------------------------------------------------------------------
+
+func test_water_used_on_the_road_only() -> void:
+	var s := _new_state()
+	var w := s.caravan.water()
+	s.wait_day()
+	_check(s.caravan.water() == w, "towns have wells")
+	s.caravan.cargo["water"] = 100
+	s.travel("pinewatch")   # forest: half water
+	var forest_use := 100 - s.caravan.water()
+	s.caravan.cargo["water"] = 100
+	s.travel("ashford")
+	s.caravan.cargo["water"] = 100
+	s.travel("saltmere")    # plain: 1.5x
+	var plain_use := 100 - s.caravan.water()
+	_check(forest_use > 0 and plain_use > 0, "water used on the road")
+	_check(plain_use / 3.0 > forest_use / 4.0, "dry plains use more water per day than forests")
+
+
+func test_thirst_hurts_more_than_hunger() -> void:
+	var a := _new_state()
+	a.caravan.cargo["water"] = 0
+	a.caravan.cargo["rations"] = 100
+	a.journey = {"from": "ashford", "to": "greyhold", "days_left": 5}
+	a._advance_day()
+	var b := _new_state()
+	b.caravan.cargo["water"] = 100
+	b.caravan.cargo["rations"] = 0
+	b.journey = {"from": "ashford", "to": "greyhold", "days_left": 5}
+	b._advance_day()
+	_check(a.caravan.leader_health < b.caravan.leader_health, "thirst is worse than hunger")
+
+
+func test_disease_spreads_and_medicine_cures() -> void:
+	var s := _new_state()
+	s.caravan.gold = 10000
+	s.caravan.guards = 3
+	s.data.rules["disease"]["contagion_per_sick_per_day"] = 1.0
+	s.make_sick(s.caravan.members[1])
+	var hp: int = s.caravan.members[1]["hp"]
+	s.wait_day()
+	_check(s.caravan.sick_count() > 1, "fever spreads")
+	_check(s.caravan.members[1]["hp"] < hp, "the sick lose health")
+	s.caravan.cargo["medicine"] = 1
+	_check(s.treat(1)["ok"] and int(s.caravan.members[1]["sick"]) == 0, "medicine cures the fever")
+	s.data.rules["disease"]["contagion_per_sick_per_day"] = 0.06
+
+
+func test_faction_reputation_spreads() -> void:
+	var s := _new_state()
+	s.change_reputation("saltmere", 20)
+	_check(s.get_reputation("vell_crossing") == 10, "guild towns share half the reputation")
+	_check(s.get_reputation("ashford") == 0, "other factions do not care")

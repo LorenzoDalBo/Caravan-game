@@ -8,6 +8,8 @@ const DATA_DIR := "res://data/"
 var goods: Array[Dictionary] = []          ## Trade goods, in display order.
 var goods_by_id: Dictionary = {}           ## id -> good dictionary (includes rations).
 var rations: Dictionary = {}               ## The rations entry (food for the crew).
+var water: Dictionary = {}                 ## The water entry (drink on the road).
+var factions: Dictionary = {}
 var towns: Array[Dictionary] = []
 var towns_by_id: Dictionary = {}
 var routes: Array[Dictionary] = []
@@ -36,6 +38,10 @@ func load_from_dir(dir: String) -> void:
 		goods_by_id[g["id"]] = g
 	rations = goods_json.get("rations", {})
 	goods_by_id[rations["id"]] = rations
+	water = goods_json.get("water", {})
+	if not water.is_empty():
+		goods_by_id[water["id"]] = water
+	factions = towns_json.get("factions", {})
 
 	towns.clear()
 	towns_by_id.clear()
@@ -58,7 +64,22 @@ func market_good_ids() -> Array[String]:
 	for g in goods:
 		ids.append(g["id"])
 	ids.append(rations["id"])
+	if not water.is_empty():
+		ids.append(water["id"])
 	return ids
+
+
+## Supplies the crew uses up (not trade goods).
+func is_supply(id: String) -> bool:
+	return id == rations.get("id", "") or id == water.get("id", "")
+
+
+func town_faction(town_id: String) -> String:
+	return towns_by_id.get(town_id, {}).get("faction", "")
+
+
+func faction_name(faction_id: String) -> String:
+	return factions.get(faction_id, {}).get("name", faction_id)
 
 
 func good_name(id: String) -> String:
@@ -125,6 +146,8 @@ func validate() -> Array[String]:
 	if rations.is_empty():
 		problems.append("goods.json has no 'rations' entry")
 	for t in towns:
+		if t.has("faction") and not factions.has(t["faction"]):
+			problems.append("town %s has unknown faction '%s'" % [t["id"], t["faction"]])
 		for key in ["produces", "consumes"]:
 			for gid in t.get(key, []):
 				if not goods_by_id.has(gid):

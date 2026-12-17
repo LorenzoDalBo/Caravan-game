@@ -16,7 +16,9 @@
         "iron",
         "timber"
       ],
-      "ration_price_mod": 1.0
+      "ration_price_mod": 1.0,
+      "water_price_mod": 1.2,
+      "faction": "guild"
     },
     {
       "id": "greyhold",
@@ -34,7 +36,9 @@
         "grain",
         "ale"
       ],
-      "ration_price_mod": 1.5
+      "ration_price_mod": 1.5,
+      "water_price_mod": 1.0,
+      "faction": "clans"
     },
     {
       "id": "ashford",
@@ -52,7 +56,9 @@
         "medicine",
         "tallow"
       ],
-      "ration_price_mod": 0.7
+      "ration_price_mod": 0.7,
+      "water_price_mod": 0.8,
+      "faction": "imperial"
     },
     {
       "id": "pinewatch",
@@ -71,7 +77,9 @@
         "wool",
         "ale"
       ],
-      "ration_price_mod": 1.1
+      "ration_price_mod": 1.1,
+      "water_price_mod": 0.6,
+      "faction": "order"
     },
     {
       "id": "vell_crossing",
@@ -90,7 +98,9 @@
         "medicine",
         "grain"
       ],
-      "ration_price_mod": 0.9
+      "ration_price_mod": 0.9,
+      "water_price_mod": 0.5,
+      "faction": "guild"
     }
   ],
   "routes": [
@@ -143,5 +153,23 @@
       "danger": 0.3,
       "terrain": "forest"
     }
-  ]
+  ],
+  "factions": {
+    "guild": {
+      "name": "Merchant Guild",
+      "description": "The free cities' ledger-keepers. They remember who pays and who delivers."
+    },
+    "clans": {
+      "name": "Highland Clans",
+      "description": "Miners and smiths of the ridge. Slow to trust, slower to forget."
+    },
+    "imperial": {
+      "name": "Imperial Remnant",
+      "description": "What is left of the old empire's garrisons, still collecting taxes on its behalf."
+    },
+    "order": {
+      "name": "Order of the Well",
+      "description": "A religious order that keeps the forest wells. Water is holy; so are its prices."
+    }
+  }
 }

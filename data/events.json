@@ -2,7 +2,7 @@
   "rules": {
     "chance_per_day": 0.15
   },
-  "_effects_help": "Effect keys: gold, rations, good:{id: qty}, morale (all guards), reputation_dest / reputation_origin, wound (random crew member), heal (all crew hp), oxen, delay_days, ambush (ambush id), recruit (true), price_shock {good, town: 'dest'|'origin', stock_mult}. A choice may have 'requires' {gold, good:{id: qty}, rations} and an optional 'chance' with 'fail' effects and 'fail_text'.",
+  "_effects_help": "Effect keys: gold, rations, good:{id: qty}, morale (all guards), reputation_dest / reputation_origin, wound (random crew member), heal (all crew hp), oxen, delay_days, ambush (ambush id), recruit (true), price_shock {good, town: 'dest'|'origin', stock_mult}. A choice may have 'requires' {gold, good:{id: qty}, rations} and an optional 'chance' with 'fail' effects and 'fail_text'. water (barrels), sicken (n crew members fall ill).",
   "events": [
     {
       "id": "broken_bridge",
@@ -145,7 +145,13 @@
             "rations": -3,
             "morale": 2
           },
-          "result": "It is not much. It is more than nothing."
+          "result": "It is not much. It is more than nothing.",
+          "chance": 0.7,
+          "fail": {
+            "rations": -3,
+            "sicken": 1
+          },
+          "fail_text": "It is not much. And by evening one of your crew has the same fever."
         },
         {
           "text": "Take her purse",
@@ -372,6 +378,92 @@
           "text": "Walk past",
           "effects": {},
           "result": "The god, if there is one, says nothing."
+        }
+      ]
+    },
+    {
+      "id": "dry_well",
+      "weight": 2,
+      "terrain": [
+        "plain",
+        "road"
+      ],
+      "title": "A dry well",
+      "text": "The waystation well marked on your map is full of dust and a dead goat. The next water is a long way off.",
+      "choices": [
+        {
+          "text": "Ration the water carefully",
+          "effects": {
+            "morale": -5
+          },
+          "result": "Cracked lips and short tempers, but the barrels last."
+        },
+        {
+          "text": "Dig deeper (1 day)",
+          "chance": 0.5,
+          "effects": {
+            "delay_days": 1,
+            "water": 10
+          },
+          "result": "Muddy, but it's water. You fill what you can.",
+          "fail": {
+            "delay_days": 1
+          },
+          "fail_text": "A day of digging and nothing to show for it."
+        }
+      ]
+    },
+    {
+      "id": "plague_village",
+      "weight": 1,
+      "title": "A quiet village",
+      "text": "Doors marked with chalk crosses. A child watches you from a window and does not wave. A sign reads: MEDICINE WANTED. WILL PAY.",
+      "choices": [
+        {
+          "text": "Sell 5 medicine for 300 gold",
+          "requires": {
+            "good": {
+              "medicine": 5
+            }
+          },
+          "chance": 0.75,
+          "effects": {
+            "good": {
+              "medicine": -5
+            },
+            "gold": 300,
+            "reputation_dest": 5
+          },
+          "result": "They pay in old imperial coin and bless you through a closed door.",
+          "fail": {
+            "good": {
+              "medicine": -5
+            },
+            "gold": 300,
+            "sicken": 1
+          },
+          "fail_text": "They pay well. Two days later, one of your crew starts coughing."
+        },
+        {
+          "text": "Give them 3 medicine",
+          "requires": {
+            "good": {
+              "medicine": 3
+            }
+          },
+          "effects": {
+            "good": {
+              "medicine": -3
+            },
+            "reputation_dest": 10,
+            "morale": 5
+          },
+          "result": "Word of it will reach the next town before you do."
+        },
+        {
+          "text": "Keep well clear",
+          "effects": {},
+          "result": "You give the village a wide berth."
         }
       ]
     }

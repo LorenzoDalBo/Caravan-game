@@ -288,6 +288,8 @@ func _refresh() -> void:
 		var w := _wound_text(u.wounds)
 		if w != "":
 			lines.append("Wounds: " + w)
+		if u.sick:
+			lines.append("Feverish: less accurate, less energy")
 		lines.append("")
 		lines.append("Click a red enemy to attack, a tile to step. Space: wait.")
 	else:

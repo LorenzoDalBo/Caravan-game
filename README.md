@@ -35,6 +35,11 @@ crew eats, or one level at a time with a unit of medicine.
 - *Road events*: twelve written events with choices (tolls, storms, a sick traveller,
   a deserter, wolf tracks...). Some lead to battles.
 - *Saving*: Save / Load buttons (in town only) and an autosave on every arrival.
+- *Survival*: water barrels on the road (towns have wells; plains need 1.5x, forests 0.5x).
+  Thirst hurts faster than hunger. Fevers come from dirty torso wounds, hunger, events and
+  sick crewmates; they drain health and morale for a week unless cured with medicine.
+- *Factions*: each town belongs to a faction (Merchant Guild, Highland Clans, Imperial
+  Remnant, Order of the Well); towns of the same faction share half of any reputation change.
 
 Free mode: no win condition. The run ends if the leader dies, in battle or of hunger.
 

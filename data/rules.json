@@ -6,7 +6,8 @@
     "guard_weapons": [
       "spear"
     ],
-    "oxen": 2
+    "oxen": 2,
+    "water": 15
   },
   "caravan": {
     "wagon_capacity": 300,
@@ -20,7 +21,14 @@
     "max_oxen": 2,
     "ox_price": 100,
     "recruits_per_town": 3,
-    "recruit_refresh_days": 7
+    "recruit_refresh_days": 7,
+    "water_per_person_per_day": 1,
+    "thirst_health_loss_per_day": 30,
+    "terrain_water_mult": {
+      "road": 1.0,
+      "forest": 0.5,
+      "plain": 1.5
+    }
   },
   "market": {
     "produced_price_mod": 0.6,
@@ -68,7 +76,8 @@
         70,
         "Honoured"
       ]
-    ]
+    ],
+    "faction_share": 0.5
   },
   "contracts": {
     "per_town": 2,
@@ -94,5 +103,15 @@
     },
     "trusted_rep": 20,
     "trusted_reward_mult": 1.4
+  },
+  "disease": {
+    "daily_damage": 8,
+    "morale_per_day": -3,
+    "duration_days": 7,
+    "contagion_per_sick_per_day": 0.06,
+    "infection_chance_per_torso_wound": 0.04,
+    "hungry_infection_chance": 0.08,
+    "combat_accuracy": -0.1,
+    "combat_max_energy": -5
   }
 }

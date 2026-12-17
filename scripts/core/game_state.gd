@@ -50,6 +50,8 @@ func _init(p_data: GameData, seed_value: int = -1) -> void:
 		caravan.add_guard(w, "steady")
 	caravan.oxen = int(start.get("oxen", 2))
 	caravan.cargo[data.rations["id"]] = int(start["rations"])
+	if not data.water.is_empty():
+		caravan.cargo[data.water["id"]] = int(start.get("water", 0))
 	for t in data.towns:
 		markets[t["id"]] = Market.new(data, t["id"])
 	_record_prices(current_town)
@@ -375,6 +377,13 @@ func resolve_event(index: int) -> Dictionary:
 func _apply_effects(fx: Dictionary) -> String:
 	if fx.has("gold"):
 		caravan.gold = maxi(0, caravan.gold + int(fx["gold"]))
+	if fx.has("water") and not data.water.is_empty():
+		var wid: String = data.water["id"]
+		caravan.cargo[wid] = maxi(0, caravan.cargo[wid] + int(fx["water"]))
+	for i in int(fx.get("sicken", 0)):
+		var healthy := caravan.members.filter(func(m): return int(m.get("sick", 0)) == 0)
+		if not healthy.is_empty():
+			make_sick(healthy[rng.randi_range(0, healthy.size() - 1)])
 	if fx.has("rations"):
 		var rid: String = data.rations["id"]
 		caravan.cargo[rid] = maxi(0, caravan.cargo[rid] + int(fx["rations"]))
@@ -491,13 +500,21 @@ func get_reputation(town_id: String) -> int:
 	return int(reputation.get(town_id, 0))
 
 
-func change_reputation(town_id: String, delta: int) -> void:
+## Changes standing in a town; other towns of the same faction hear of it too.
+func change_reputation(town_id: String, delta: int, spread: bool = true) -> void:
 	var r: Dictionary = data.rules["reputation"]
 	var value := clampi(get_reputation(town_id) + delta, int(r["min"]), int(r["max"]))
 	reputation[town_id] = value
 	markets[town_id].reputation_bonus = value * float(r["price_bonus_per_point"])
 	if delta != 0:
 		_log("Reputation in %s: %+d (now %s)." % [data.town_name(town_id), delta, reputation_name(town_id)])
+	var faction := data.town_faction(town_id)
+	if spread and delta != 0 and faction != "":
+		var share := roundi(delta * float(r.get("faction_share", 0.0)))
+		if share != 0:
+			for t in data.towns:
+				if t["id"] != town_id and t.get("faction", "") == faction:
+					change_reputation(t["id"], share, false)
 
 
 func reputation_name(town_id: String) -> String:
@@ -657,12 +674,16 @@ func treat(member_index: int) -> Dictionary:
 	if caravan.cargo.get(med, 0) <= 0:
 		return _fail("You have no %s." % data.good_name(med).to_lower())
 	var m: Dictionary = caravan.members[member_index]
+	if int(m.get("sick", 0)) > 0:
+		caravan.cargo[med] -= 1
+		m["sick"] = 0
+		return _ok("You dose %s with medicine. The fever breaks." % m["name"])
 	var worst := ""
 	for part in m["wounds"]:
 		if m["wounds"][part] > 0 and (worst == "" or m["wounds"][part] > m["wounds"][worst]):
 			worst = part
 	if worst == "":
-		return _fail("%s has no wounds." % m["name"])
+		return _fail("%s has nothing to treat." % m["name"])
 	caravan.cargo[med] -= 1
 	m["wounds"][worst] -= 1
 	return _ok("You treat %s's %s." % [m["name"], worst])
@@ -710,32 +731,52 @@ func _advance_day() -> void:
 	# Food.
 	var need := caravan.daily_rations()
 	var rid: String = data.rations["id"]
-	if caravan.cargo[rid] >= need:
+	var fed: bool = caravan.cargo[rid] >= need
+	if fed:
 		caravan.cargo[rid] -= need
 		caravan.days_without_food = 0
-		var heal_chance := float(data.combat["wounds"]["daily_heal_chance"])
-		for m in caravan.members:
-			m["hp"] = mini(m["max_hp"], m["hp"] + int(rules["fed_health_regen_per_day"]))
-			for part in m["wounds"]:
-				if m["wounds"][part] > 0 and rng.randf() < heal_chance:
-					m["wounds"][part] -= 1
-					_log("Day %d: %s's %s wound is healing." % [day, m["name"], part])
 	else:
 		caravan.cargo[rid] = 0
 		caravan.days_without_food += 1
 		_log("Day %d: there is not enough food. The crew goes hungry." % day)
 		for m in caravan.members:
 			caravan.change_morale(m, int(mo["hungry_per_day"]))
-		for i in range(caravan.members.size() - 1, -1, -1):
-			var m: Dictionary = caravan.members[i]
-			m["hp"] = maxi(0, m["hp"] - int(rules["starving_health_loss_per_day"]))
-			if m["hp"] == 0 and not m["leader"]:
-				_log("Day %d: %s starves to death." % [day, m["name"]])
-				caravan.remove_guard(i)
-		if caravan.leader_health <= 0:
-			caravan.leader_health = 0
-			game_over = true
-			_log("Day %d: you die of hunger on the road. The caravan is lost." % day)
+		_harm_crew(int(rules["starving_health_loss_per_day"]), "starves to death", "you die of hunger on the road")
+		if game_over:
+			return
+
+	# Water: towns have wells; on the road the crew drinks from the barrels.
+	var watered := true
+	if not journey.is_empty() and not data.water.is_empty():
+		var wid: String = data.water["id"]
+		var thirst := caravan.daily_water(data.route_terrain(journey["from"], journey["to"]))
+		if caravan.cargo[wid] >= thirst:
+			caravan.cargo[wid] -= thirst
+		else:
+			watered = false
+			caravan.cargo[wid] = 0
+			_log("Day %d: the water barrels are empty. The crew suffers from thirst." % day)
+			for m in caravan.members:
+				caravan.change_morale(m, int(mo["thirsty_per_day"]))
+			_harm_crew(int(rules["thirst_health_loss_per_day"]), "dies of thirst", "you die of thirst on the road")
+			if game_over:
+				return
+
+	# Rest and healing when fed and watered.
+	if fed and watered:
+		var heal_chance := float(data.combat["wounds"]["daily_heal_chance"])
+		for m in caravan.members:
+			if int(m.get("sick", 0)) > 0:
+				continue
+			m["hp"] = mini(m["max_hp"], m["hp"] + int(rules["fed_health_regen_per_day"]))
+			for part in m["wounds"]:
+				if m["wounds"][part] > 0 and rng.randf() < heal_chance:
+					m["wounds"][part] -= 1
+					_log("Day %d: %s's %s wound is healing." % [day, m["name"], part])
+
+	_disease_day(fed)
+	if game_over:
+		return
 
 	for m in markets.values():
 		m.tick_day()
@@ -797,7 +838,6 @@ static func from_dict(p_data: GameData, d: Dictionary) -> GameState:
 	s.notebook = d["notebook"]
 	s.reputation = {}
 	for t in d["reputation"]:
-		s.change_reputation(t, 0)
 		s.reputation[t] = d["reputation"][t]
 		s.markets[t].reputation_bonus = d["reputation"][t] * float(p_data.rules["reputation"]["price_bonus_per_point"])
 	s._demand_sales = d["demand_sales"]
@@ -844,6 +884,57 @@ static func _fix_numbers(v):
 				out.append(_fix_numbers(x))
 			return out
 	return v
+
+
+# --- Survival helpers -----------------------------------------------------------
+
+## Hurts every crew member; guards at 0 die, the leader at 0 ends the run.
+func _harm_crew(amount: int, guard_death: String, leader_death: String, only: Array = []) -> void:
+	for i in range(caravan.members.size() - 1, -1, -1):
+		var m: Dictionary = caravan.members[i]
+		if not only.is_empty() and not (m in only):
+			continue
+		m["hp"] = maxi(0, m["hp"] - amount)
+		if m["hp"] == 0 and not m["leader"]:
+			_log("Day %d: %s %s." % [day, m["name"], guard_death])
+			caravan.remove_guard(i)
+	if caravan.leader_health <= 0:
+		caravan.leader_health = 0
+		game_over = true
+		_log("Day %d: %s. The caravan is lost." % [day, leader_death])
+
+
+func _disease_day(fed: bool) -> void:
+	var dz: Dictionary = data.rules["disease"]
+	var sick_now := caravan.sick_count()
+	# New infections: from sick crewmates, dirty wounds and hunger.
+	for m in caravan.members:
+		if int(m.get("sick", 0)) > 0:
+			continue
+		var chance := sick_now * float(dz["contagion_per_sick_per_day"])
+		chance += m["wounds"]["torso"] * float(dz["infection_chance_per_torso_wound"])
+		if not fed:
+			chance += float(dz["hungry_infection_chance"])
+		if rng.randf() < chance:
+			make_sick(m)
+	# The sick suffer, and slowly recover.
+	var sufferers := []
+	for m in caravan.members:
+		if int(m.get("sick", 0)) > 0:
+			sufferers.append(m)
+			caravan.change_morale(m, int(dz["morale_per_day"]))
+			m["sick"] -= 1
+			if m["sick"] == 0:
+				_log("Day %d: %s's fever breaks." % [day, m["name"]])
+	if not sufferers.is_empty():
+		_harm_crew(int(dz["daily_damage"]), "dies of fever", "the fever takes you", sufferers)
+
+
+func make_sick(m: Dictionary) -> void:
+	if int(m.get("sick", 0)) > 0:
+		return
+	m["sick"] = int(data.rules["disease"]["duration_days"])
+	_log("Day %d: %s falls ill with a fever." % [day, m["name"]])
 
 
 # --- Price notebook ----------------------------------------------------------

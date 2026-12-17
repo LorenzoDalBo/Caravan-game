@@ -25,6 +25,9 @@ func _init(data: GameData, p_town_id: String) -> void:
 		if gid == data.rations["id"]:
 			mod = float(town.get("ration_price_mod", 1.0))
 			target = float(m["produced_stock"])
+		elif gid == data.water.get("id", ""):
+			mod = float(town.get("water_price_mod", 1.0))
+			target = float(m["produced_stock"])
 		elif gid in town.get("produces", []):
 			mod = float(m["produced_price_mod"])
 			target = float(m["produced_stock"])
