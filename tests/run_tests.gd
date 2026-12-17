@@ -43,6 +43,10 @@ func _init() -> void:
 		"test_medicine_treats_wounds",
 		"test_ambush_uses_road_terrain",
 		"test_all_ambush_types_finish",
+		"test_leader_mode_controls_only_leader",
+		"test_orders_cost_leader_turn",
+		"test_leader_mode_battles_finish",
+		"test_protect_order_stays_near_wagon",
 	]
 	for t in tests:
 		_current = t
@@ -532,3 +536,83 @@ func test_all_ambush_types_finish() -> void:
 			var c := CombatState.new(s.data, s.caravan, CombatState.roll_enemies(s.data, 0.5, rng, ambush_id), rng, "plain")
 			_play_out(c)
 			_check(c.finished, "%s battle %d finishes" % [ambush_id, seed_value])
+
+
+# --- Phase 4: Leader mode -------------------------------------------------------
+
+func test_leader_mode_controls_only_leader() -> void:
+	var c := _combat(["bandit", "bandit"])
+	c.set_control_mode("leader")
+	var guard_turns := 0
+	for i in 30:
+		if c.finished:
+			break
+		var u := c.current_unit()
+		if c.needs_input():
+			_check(u.kind == "leader", "only the leader waits for input")
+			c.wait()
+		else:
+			if u.team == "player":
+				guard_turns += 1
+			_check(c.run_ai_turn(), "AI plays non-leader turns")
+	_check(guard_turns > 0, "guards acted on their own")
+	c.set_control_mode("commander")
+	while not c.finished and not c.is_player_turn():
+		c.run_ai_turn()
+	_check(c.finished or c.needs_input(), "commander mode gives control of every crew member")
+
+
+func test_orders_cost_leader_turn() -> void:
+	var c := _combat(["bandit"])
+	c.set_control_mode("leader")
+	while not c.needs_input():
+		c.run_ai_turn()
+	var guard = c.units.filter(func(u): return u.kind == "guard")[0]
+	var leader := c.current_unit()
+	_check(c.give_order(guard.id, "protect"), "order accepted")
+	_check(guard.order == "protect" and c.caravan.members[guard.member_index]["order"] == "protect", "order stored on unit and crew")
+	_check(c.current_unit() != leader, "giving an order used the turn")
+
+
+func test_leader_mode_battles_finish() -> void:
+	var wins := 0
+	for seed_value in 15:
+		var s := _new_state()
+		s.caravan.guards = 3
+		for i in range(1, 4):
+			s.caravan.members[i]["order"] = ["attack", "follow", "distance"][i - 1]
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value
+		var c := CombatState.new(s.data, s.caravan, CombatState.roll_enemies(s.data, 0.4, rng), rng)
+		c.control_mode = "leader"
+		var n := 0
+		while not c.finished and n < 3000:
+			if c.needs_input():
+				c.auto_player_turn()
+			else:
+				c.run_ai_turn()
+			n += 1
+		_check(c.finished, "leader-mode battle %d finishes" % seed_value)
+		if c.victory:
+			wins += 1
+	print("  leader-mode auto-battles won: %d / 15" % wins)
+	_check(wins >= 10, "allied AI wins most average fights")
+
+
+func test_protect_order_stays_near_wagon() -> void:
+	var s := _new_state()
+	s.caravan.members[1]["order"] = "protect"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2
+	var c := CombatState.new(s.data, s.caravan, ["bandit_archer"], rng)
+	c.control_mode = "leader"
+	var guard = c.units.filter(func(u): return u.kind == "guard")[0]
+	var wagon := c._wagon_center()
+	for i in 20:
+		if c.finished:
+			break
+		if c.needs_input():
+			c.wait()
+		else:
+			c.run_ai_turn()
+	_check(c.finished or CombatState.dist(guard.pos, wagon) <= 5, "protecting guard stays by the wagon")

@@ -160,7 +160,7 @@ func _build_caravan_tab() -> Control:
 	crew_title.text = "\nCrew  (wounds heal slowly while fed; medicine heals one level at once)"
 	box.add_child(crew_title)
 	_crew_grid = GridContainer.new()
-	_crew_grid.columns = 6
+	_crew_grid.columns = 7
 	_crew_grid.add_theme_constant_override("h_separation", 24)
 	box.add_child(_crew_grid)
 	_hire_row = HBoxContainer.new()
@@ -364,7 +364,16 @@ func _refresh_caravan() -> void:
 		_crew_grid.add_child(pick)
 		if m["leader"]:
 			_add_label(_crew_grid, "", COL_DIM)
+			_add_label(_crew_grid, "", COL_DIM)
 		else:
+			var order_pick := OptionButton.new()
+			var order_ids: Array = CombatState.ORDERS.keys()
+			for oid in order_ids:
+				order_pick.add_item(CombatState.ORDERS[oid])
+			order_pick.selected = order_ids.find(m.get("order", "attack"))
+			order_pick.tooltip_text = "What this guard does in Leader mode"
+			order_pick.item_selected.connect(func(idx): Game.state.set_order(i, order_ids[idx]))
+			_crew_grid.add_child(order_pick)
 			var dismiss := Button.new()
 			dismiss.text = "Dismiss"
 			dismiss.pressed.connect(func(): Game.state.dismiss_guard(i))

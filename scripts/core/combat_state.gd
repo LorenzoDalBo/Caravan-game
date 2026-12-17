@@ -6,8 +6,11 @@ extends RefCounted
 ## Each action (one step, an attack, a skill, waiting) ends that unit's turn,
 ## so the world only moves when someone acts.
 ##
+## Two control modes, switchable at any time:
+## - "commander": the player picks every crew member's action.
+## - "leader": the player only controls the leader; guards follow their orders.
 ## The UI calls the player actions (step_toward, attack, use_skill, wait) while
-## is_player_turn() is true, and run_enemy_turn() while it is false.
+## needs_input() is true, and run_ai_turn() while it is false.
 
 signal logged(text: String)
 signal changed
@@ -19,6 +22,13 @@ const DIRS: Array[Vector2i] = [
 const NO_TILE := Vector2i(-1, -1)
 const BLOCKING := ["#", "T", "W"]   ## Terrain that stops movement and arrows.
 const WOUND_PARTS := ["head", "torso", "arms", "legs"]
+const ORDERS := {
+	"attack": "Attack nearest",
+	"follow": "Follow the leader",
+	"protect": "Protect the cargo",
+	"distance": "Keep distance",
+	"retreat": "Retreat if wounded",
+}
 
 
 class Unit:
@@ -53,6 +63,7 @@ class Unit:
 	var base_dodge: float
 	var base_max_energy: int = 0
 	var flee_below: float = 0.0
+	var order: String = "attack"
 
 	func alive() -> bool:
 		return hp > 0 and not escaped
@@ -77,6 +88,7 @@ var log_lines: Array[String] = []
 var gold_reward: int = 0
 var oxen_lost: int = 0
 var map_id: String
+var control_mode: String = "commander"
 var _rules: Dictionary
 var _wound_rules: Dictionary
 var _next_id: int = 1
@@ -196,6 +208,7 @@ func _add_crew_unit(member_index: int, pos: Vector2i) -> void:
 	u.color = Color("#d9b44a") if m["leader"] else Color("#6f9fd0")
 	u.member_index = member_index
 	u.wounds = m.get("wounds", {"head": 0, "torso": 0, "arms": 0, "legs": 0}).duplicate()
+	u.order = m.get("order", "attack")
 	_apply_wound_effects(u)
 	u.energy = u.max_energy
 	units.append(u)
@@ -266,6 +279,35 @@ func current_unit() -> Unit:
 func is_player_turn() -> bool:
 	var u := current_unit()
 	return not finished and u != null and u.team == "player"
+
+
+## True when the game is waiting for the player to act.
+func needs_input() -> bool:
+	if not is_player_turn():
+		return false
+	return control_mode == "commander" or current_unit().kind == "leader"
+
+
+func set_control_mode(mode: String) -> void:
+	if mode in ["commander", "leader"] and mode != control_mode:
+		control_mode = mode
+		_log("Control: %s mode." % ("Commander" if mode == "commander" else "Leader"))
+		changed.emit()
+
+
+## Give a guard a standing order. In battle this costs the leader's turn,
+## so it is only allowed while the leader is acting.
+func give_order(unit_id: int, order_id: String) -> bool:
+	if not ORDERS.has(order_id) or not is_player_turn() or current_unit().kind != "leader":
+		return false
+	for u in units:
+		if u.id == unit_id and u.team == "player" and u.kind == "guard" and u.alive():
+			u.order = order_id
+			caravan.members[u.member_index]["order"] = order_id
+			_log("%s orders %s: %s." % [current_unit().name, u.name, ORDERS[order_id].to_lower()])
+			_end_turn()
+			return true
+	return false
 
 
 func in_bounds(p: Vector2i) -> bool:
@@ -698,9 +740,19 @@ func _check_end() -> void:
 
 ## Plays the current enemy's turn. Returns false if it is not an enemy's turn.
 func run_enemy_turn() -> bool:
+	return run_ai_turn()
+
+
+## Plays the current unit if it is computer-controlled: any enemy, or a guard
+## in Leader mode. Returns false when the player must act instead.
+func run_ai_turn() -> bool:
 	var u := current_unit()
-	if finished or u == null or u.team != "enemy":
+	if finished or u == null or needs_input():
 		return false
+	if u.team == "player":
+		_ai_ally(u)
+		_end_turn()
+		return true
 	match u.ai:
 		"ranged":
 			_ai_ranged(u)
@@ -712,6 +764,127 @@ func run_enemy_turn() -> bool:
 			_ai_melee(u)
 	_end_turn()
 	return true
+
+
+# --- Allied AI (Leader mode) ----------------------------------------------------
+
+func _ai_ally(u: Unit) -> void:
+	var foes := enemies_of(u)
+	if foes.is_empty():
+		return
+	var leader: Unit = null
+	for o in units:
+		if o.kind == "leader" and o.alive():
+			leader = o
+	var hurt := u.hp < u.max_hp * 0.4
+	match u.order:
+		"retreat":
+			if hurt:
+				if _ally_try_heal(u):
+					return
+				var away := _step_away(u, foes)
+				if away != NO_TILE and u.rooted == 0:
+					_move_unit(u, away)
+					return
+			_ally_fight(u, foes, 99)
+		"follow":
+			if _ally_attack_in_reach(u):
+				return
+			if leader != null and dist(u.pos, leader.pos) > 2:
+				_ally_step_to(u, leader.pos)
+				return
+			_ally_fight(u, foes, 2)
+		"protect":
+			if _ally_attack_in_reach(u):
+				return
+			var wagon := _wagon_center()
+			var threats := foes.filter(func(f: Unit) -> bool: return dist(f.pos, wagon) <= 4)
+			if not threats.is_empty():
+				_ally_fight(u, threats, 99)
+			elif dist(u.pos, wagon) > 2:
+				_ally_step_to(u, wagon)
+		"distance":
+			var adjacent := foes.filter(func(f: Unit) -> bool: return dist(f.pos, u.pos) == 1)
+			if not adjacent.is_empty() and u.rooted == 0:
+				var away := _step_away(u, foes)
+				if away != NO_TILE:
+					_move_unit(u, away)
+					return
+			_ally_fight(u, foes, 99)
+		_:
+			_ally_fight(u, foes, 99)
+
+
+## Attack something in reach (maybe with a skill), else close in on the
+## nearest foe within [param chase] tiles.
+func _ally_fight(u: Unit, foes: Array[Unit], chase: int) -> void:
+	if _ally_attack_in_reach(u):
+		return
+	var best: Unit = null
+	for f in foes:
+		if best == null or dist(u.pos, f.pos) < dist(u.pos, best.pos):
+			best = f
+	if best != null and dist(u.pos, best.pos) <= chase:
+		_ally_step_to(u, best.pos)
+
+
+func _ally_attack_in_reach(u: Unit) -> bool:
+	# Prefer an attack skill when one is ready.
+	for sid in unit_skills(u):
+		var s := skill(sid)
+		if s["kind"] != "attack" or skill_block_reason(u, sid) != "":
+			continue
+		var targets := skill_targets(u, sid)
+		if not targets.is_empty():
+			_apply_skill(u, sid, _weakest_at(targets))
+			return true
+	var basic := attack_targets(u)
+	if basic.is_empty():
+		return false
+	_strike(u, unit_at(_weakest_at(basic)), 1.0, 0.0)
+	return true
+
+
+func _ally_try_heal(u: Unit) -> bool:
+	for sid in unit_skills(u):
+		var s := skill(sid)
+		if s["kind"] in ["heal", "guard"] and skill_block_reason(u, sid) == "":
+			_apply_skill(u, sid, u.pos)
+			return true
+	return false
+
+
+func _ally_step_to(u: Unit, target: Vector2i) -> void:
+	if u.rooted > 0:
+		return
+	var goals := {}
+	if is_free(target):
+		goals[target] = true
+	for d in DIRS:
+		if is_free(target + d):
+			goals[target + d] = true
+	var step := _path_step(u.pos, goals)
+	if step != NO_TILE:
+		_move_unit(u, step)
+
+
+func _weakest_at(tiles_list: Array[Vector2i]) -> Vector2i:
+	var best := tiles_list[0]
+	for p in tiles_list:
+		if unit_at(p).hp < unit_at(best).hp:
+			best = p
+	return best
+
+
+func _wagon_center() -> Vector2i:
+	var sum := Vector2i.ZERO
+	var n := 0
+	for y in height:
+		for x in width:
+			if tiles[y][x] == "W":
+				sum += Vector2i(x, y)
+				n += 1
+	return sum / maxi(n, 1)
 
 
 func _ai_melee(u: Unit) -> void:

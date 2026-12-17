@@ -21,6 +21,8 @@ var ambushes_enabled: bool = true
 var journey: Dictionary = {}
 ## Battle in progress, or null.
 var combat: CombatState = null
+## Control mode the next battle starts in ("commander" or "leader").
+var control_mode: String = "commander"
 
 
 func _init(p_data: GameData, seed_value: int = -1) -> void:
@@ -137,6 +139,14 @@ func dismiss_guard(index: int = -1) -> Dictionary:
 	return _ok("%s collects their things and leaves." % guard_name)
 
 
+## Standing order for a guard in Leader mode (free outside battle).
+func set_order(index: int, order_id: String) -> Dictionary:
+	if index <= 0 or index >= caravan.members.size() or not CombatState.ORDERS.has(order_id):
+		return _fail("Cannot give that order.")
+	caravan.members[index]["order"] = order_id
+	return _ok("%s will %s." % [caravan.members[index]["name"], CombatState.ORDERS[order_id].to_lower()])
+
+
 ## Give a crew member another weapon (free while in town).
 func set_weapon(index: int, weapon: String) -> Dictionary:
 	if index < 0 or index >= caravan.members.size() or not data.combat["weapons"].has(weapon):
@@ -195,6 +205,7 @@ func _continue_journey() -> Dictionary:
 		if _roll_ambush():
 			var terrain := data.route_terrain(journey["from"], to_town)
 			combat = CombatState.create_ambush(data, caravan, terrain, data.route_danger(journey["from"], to_town), rng)
+			combat.control_mode = control_mode
 			_log("Day %d: ambushed on the road to %s!" % [day, data.town_name(to_town)])
 			changed.emit()
 			return {"ok": true, "ambush": true, "message": "Ambush!"}
@@ -220,6 +231,7 @@ func finish_combat() -> Dictionary:
 		return _fail("No finished battle.", false)
 	var c := combat
 	combat = null
+	control_mode = c.control_mode
 	# Write crew health back; remove fallen guards (highest index first).
 	var fallen: Array[int] = []
 	for u in c.units:

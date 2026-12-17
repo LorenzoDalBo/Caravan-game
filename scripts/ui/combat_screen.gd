@@ -102,16 +102,22 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if combat == null or combat.finished or combat.is_player_turn():
+	if combat == null or combat.finished or combat.needs_input():
 		return
 	_enemy_timer += delta
 	if _enemy_timer >= ENEMY_DELAY:
 		_enemy_timer = 0.0
-		combat.run_enemy_turn()
+		combat.run_ai_turn()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if combat == null or not combat.is_player_turn():
+	if combat == null or combat.finished:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+		_toggle_mode()
+		accept_event()
+		return
+	if not combat.needs_input():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_SPACE:
@@ -128,6 +134,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if i < skills.size():
 				_select_skill(skills[i])
 			accept_event()
+
+
+func _toggle_mode() -> void:
+	combat.set_control_mode("leader" if combat.control_mode == "commander" else "commander")
+	_pending_skill = ""
+	_refresh()
 
 
 func _select_skill(skill_id: String) -> void:
@@ -159,7 +171,7 @@ func _on_grid_input(event: InputEvent) -> void:
 			_hover_label.text = _hover_text()
 			_grid.queue_redraw()
 	elif event is InputEventMouseButton and event.pressed:
-		if not combat.is_player_turn():
+		if not combat.needs_input():
 			return
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			_pending_skill = ""
@@ -200,7 +212,7 @@ func _draw_grid() -> void:
 					_grid.draw_rect(r.grow(-6), Color(0.55, 0.55, 0.57))
 
 	# Highlights for the active player unit.
-	if combat.is_player_turn():
+	if combat.needs_input():
 		var u := combat.current_unit()
 		if _pending_skill != "":
 			for t in combat.skill_targets(u, _pending_skill):
@@ -259,11 +271,12 @@ func _refresh() -> void:
 		_skill_box.remove_child(child)
 		child.queue_free()
 
-	var lines: Array[String] = ["Round %d" % combat.round_number]
+	var mode_name := "Commander (you control everyone)" if combat.control_mode == "commander" else "Leader (guards follow orders)"
+	var lines: Array[String] = ["Round %d   |   Mode: %s   [Tab to switch]" % [combat.round_number, mode_name]]
 	var u := combat.current_unit()
 	if combat.finished:
 		lines.append("")
-	elif combat.is_player_turn():
+	elif combat.needs_input():
 		var weapon: Dictionary = combat.data.combat["weapons"][u.weapon]
 		lines.append("Your turn: %s (%s)" % [u.name, weapon["name"]])
 		lines.append("Health %d / %d   Energy %d / %d" % [u.hp, u.max_hp, u.energy, u.max_energy])
@@ -281,7 +294,13 @@ func _refresh() -> void:
 	_hover_label.text = _hover_text()
 	_unit_info.text = "\n".join(lines)
 
-	if combat.is_player_turn():
+	if not combat.finished:
+		var mode_button := Button.new()
+		mode_button.text = "Switch to %s mode (Tab)" % ("Leader" if combat.control_mode == "commander" else "Commander")
+		mode_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		mode_button.pressed.connect(_toggle_mode)
+		_skill_box.add_child(mode_button)
+	if combat.needs_input():
 		var skills := combat.unit_skills(u)
 		for i in skills.size():
 			var sid: String = skills[i]
@@ -301,10 +320,37 @@ func _refresh() -> void:
 		w.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		w.pressed.connect(func(): _pending_skill = ""; combat.wait())
 		_skill_box.add_child(w)
+		if u.kind == "leader":
+			_add_order_rows()
 
 	if combat.finished:
 		_result_label.text = ("Victory! %d gold found." % combat.gold_reward) if combat.victory else "Defeat. Your leader has fallen."
 		_result_box.show()
+
+
+## Leader's turn: one dropdown per guard. Changing an order uses the leader's turn.
+func _add_order_rows() -> void:
+	var guards := combat.units.filter(func(x): return x.team == "player" and x.kind == "guard" and x.alive())
+	if guards.is_empty():
+		return
+	var title := Label.new()
+	title.text = "\nOrders (changing one uses your turn):"
+	_skill_box.add_child(title)
+	var ids: Array = CombatState.ORDERS.keys()
+	for g in guards:
+		var row := HBoxContainer.new()
+		var name_label := Label.new()
+		name_label.text = g.name
+		name_label.custom_minimum_size = Vector2(90, 0)
+		row.add_child(name_label)
+		var pick := OptionButton.new()
+		for oid in ids:
+			pick.add_item(CombatState.ORDERS[oid])
+		pick.selected = ids.find(g.order)
+		var gid: int = g.id
+		pick.item_selected.connect(func(idx): combat.give_order(gid, ids[idx]))
+		row.add_child(pick)
+		_skill_box.add_child(row)
 
 
 func _hover_text() -> String:
