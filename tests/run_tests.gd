@@ -54,6 +54,12 @@ func _init() -> void:
 		"test_ale_lifts_morale_once_a_day",
 		"test_coward_panics_when_hurt",
 		"test_low_morale_ignores_orders",
+		"test_shortest_days",
+		"test_reputation_changes_prices",
+		"test_haul_contract_round_trip",
+		"test_supply_contract_needs_goods",
+		"test_missed_deadline_costs_reputation",
+		"test_trusted_contracts_need_reputation",
 	]
 	for t in tests:
 		_current = t
@@ -718,3 +724,88 @@ func _combat_from(s: GameState, enemies: Array) -> CombatState:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
 	return CombatState.new(s.data, s.caravan, enemies, rng)
+
+
+# --- Phase 4: contracts and reputation ---------------------------------------------
+
+func _contract(s: GameState, kind: String) -> int:
+	# Find (or force) an offer of the given kind in the current town.
+	for attempt in 50:
+		var list := s.town_contracts()
+		for i in list.size():
+			if list[i]["kind"] == kind and list[i]["min_rep"] == 0:
+				return i
+		s.contract_offers.clear()
+	return -1
+
+
+func test_shortest_days() -> void:
+	var d := GameData.load_default()
+	_check(d.shortest_days("ashford", "ashford") == 0, "same town")
+	_check(d.shortest_days("saltmere", "pinewatch") == 7, "saltmere to pinewatch via ashford is 7 days")
+
+
+func test_reputation_changes_prices() -> void:
+	var s := _new_state()
+	var m := s.market()
+	var buy := m.buy_price("iron")
+	var sell := m.sell_price("iron")
+	s.change_reputation(s.current_town, 100)
+	_check(m.buy_price("iron") < buy and m.sell_price("iron") > sell, "reputation gives better prices")
+	_check(s.get_reputation(s.current_town) == 100, "capped at max")
+
+
+func test_haul_contract_round_trip() -> void:
+	var s := _new_state()
+	var i := _contract(s, "haul")
+	_check(i >= 0, "a haul contract is offered")
+	var c: Dictionary = s.town_contracts()[i]
+	var load := s.caravan.load_weight()
+	_check(s.accept_contract(i)["ok"], "accept haul")
+	_check(is_equal_approx(s.caravan.load_weight(), load + c["weight"]), "crates added to the load")
+	var gold := s.caravan.gold
+	s.current_town = c["dest"]   # teleport for the test
+	_check(s.can_deliver(c), "deliverable at destination")
+	_check(s.deliver_contract(0)["ok"], "deliver")
+	_check(s.caravan.gold == gold + c["reward"], "paid")
+	_check(is_equal_approx(s.caravan.load_weight(), load), "crates removed")
+	_check(s.get_reputation(c["dest"]) > 0, "reputation gained")
+
+
+func test_supply_contract_needs_goods() -> void:
+	var s := _new_state()
+	var i := _contract(s, "supply")
+	var c: Dictionary = s.town_contracts()[i]
+	s.accept_contract(i)
+	s.current_town = c["dest"]
+	_check(not s.can_deliver(c), "cannot deliver without the goods")
+	s.caravan.cargo[c["good"]] = c["qty"]
+	_check(s.deliver_contract(0)["ok"] and s.caravan.cargo[c["good"]] == 0, "goods handed over")
+
+
+func test_missed_deadline_costs_reputation() -> void:
+	var s := _new_state()
+	var i := _contract(s, "haul")
+	s.accept_contract(i)
+	var origin: String = s.contracts[0]["origin"]
+	s.caravan.gold = 100000
+	s.caravan.cargo["rations"] = 1000
+	for d in 40:
+		s.wait_day()
+	_check(s.contracts.is_empty(), "expired contract removed")
+	_check(s.get_reputation(origin) < 0, "reputation lost with the issuer")
+	_check(is_zero_approx(s.caravan.sealed_cargo_kg), "crates taken back")
+
+
+func test_trusted_contracts_need_reputation() -> void:
+	var s := _new_state()
+	for attempt in 50:
+		for i in s.town_contracts().size():
+			var c: Dictionary = s.town_contracts()[i]
+			if c["min_rep"] > 0:
+				_check(not s.accept_contract(i)["ok"], "trusted contract refused to strangers")
+				s.change_reputation(s.current_town, c["min_rep"])
+				_check(s.accept_contract(i)["ok"], "accepted once trusted")
+				return
+		s.contract_offers.clear()
+	_check(false, "no trusted contract was ever offered")

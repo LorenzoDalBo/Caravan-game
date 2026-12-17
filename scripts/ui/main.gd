@@ -24,6 +24,7 @@ var _buy_ox: Button
 var _sell_ox: Button
 var _cargo_grid: GridContainer
 var _combat_screen: CombatScreen
+var _contracts_box: VBoxContainer
 var _log: RichTextLabel
 var _game_over_panel: PanelContainer
 
@@ -78,6 +79,7 @@ func _build() -> void:
 	_tabs.add_child(_build_map_tab())
 	_tabs.add_child(_build_notebook_tab())
 	_tabs.add_child(_build_caravan_tab())
+	_tabs.add_child(_build_contracts_tab())
 	_tabs.tab_changed.connect(func(_i): _refresh())
 
 	_log = RichTextLabel.new()
@@ -187,6 +189,61 @@ func _build_caravan_tab() -> Control:
 	return box
 
 
+func _build_contracts_tab() -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.name = "Contracts"
+	_contracts_box = VBoxContainer.new()
+	_contracts_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_contracts_box)
+	return scroll
+
+
+func _refresh_contracts() -> void:
+	var s: GameState = Game.state
+	_clear(_contracts_box)
+	_add_label(_contracts_box, "Your contracts (%d / %d)" % [s.contracts.size(), int(s.data.rules["contracts"]["max_active"])], COL_GOOD)
+	if s.contracts.is_empty():
+		_add_label(_contracts_box, "None.", COL_DIM)
+	for i in s.contracts.size():
+		var c: Dictionary = s.contracts[i]
+		var row := HBoxContainer.new()
+		var left: int = int(c["deadline"]) - s.day
+		var l := Label.new()
+		l.text = "%s  (%d days left)" % [s.describe_contract(c), left]
+		l.add_theme_color_override("font_color", COL_DEAR if left <= 2 else COL_GOOD)
+		row.add_child(l)
+		if s.can_deliver(c):
+			var b := Button.new()
+			b.text = "Deliver"
+			b.pressed.connect(func(): Game.state.deliver_contract(i))
+			row.add_child(b)
+		_contracts_box.add_child(row)
+
+	_add_label(_contracts_box, "", COL_DIM)
+	if s.journey.is_empty() and not s.game_over:
+		_add_label(_contracts_box, "Offered in %s  (your standing here: %s)" % [s.data.town_name(s.current_town), s.reputation_name(s.current_town)], COL_GOOD)
+		var offers := s.town_contracts()
+		if offers.is_empty():
+			_add_label(_contracts_box, "Nothing on offer right now.", COL_DIM)
+		for i in offers.size():
+			var c: Dictionary = offers[i]
+			var row := HBoxContainer.new()
+			var l := Label.new()
+			l.text = s.describe_contract(c) + ("  [needs reputation %d]" % c["min_rep"] if c["min_rep"] > 0 else "")
+			row.add_child(l)
+			var b := Button.new()
+			b.text = "Accept"
+			b.disabled = s.contracts.size() >= int(s.data.rules["contracts"]["max_active"]) or s.get_reputation(s.current_town) < int(c["min_rep"])
+			b.pressed.connect(func(): Game.state.accept_contract(i))
+			row.add_child(b)
+			_contracts_box.add_child(row)
+
+	_add_label(_contracts_box, "", COL_DIM)
+	_add_label(_contracts_box, "Reputation (better prices and contracts; earned by contracts and by selling towns what they need)", COL_GOOD)
+	for t in s.data.towns:
+		_add_label(_contracts_box, "%s: %s" % [t["name"], s.reputation_name(t["id"])], COL_DIM)
+
+
 func _build_game_over() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -224,13 +281,14 @@ func _refresh() -> void:
 	_map.queue_redraw()
 	_refresh_notebook()
 	_refresh_caravan()
+	_refresh_contracts()
 	_game_over_panel.visible = s.game_over
 
 
 func _refresh_market() -> void:
 	var s: GameState = Game.state
 	var town: Dictionary = s.data.towns_by_id[s.current_town]
-	_market_title.text = "%s market. %s" % [town["name"], town["description"]]
+	_market_title.text = "%s market. %s\nYour standing: %s" % [town["name"], town["description"], s.reputation_name(s.current_town)]
 	_clear(_market_grid)
 	for h in ["Good", "", "kg", "Stock", "Buy", "Sell", "Carried", "", "", "", "", "", ""]:
 		_add_label(_market_grid, h, COL_DIM)
@@ -298,6 +356,10 @@ func _refresh_travel() -> void:
 			text += "\n\nWarning: not enough food. The crew will starve on the road."
 		if wages > s.caravan.gold:
 			text += "\n\nWarning: you cannot pay every guard. Unpaid guards will leave."
+	text += "\nYour standing there: %s" % s.reputation_name(target)
+	for c in s.contracts:
+		if c["dest"] == target:
+			text += "\nContract due there by day %d." % c["deadline"]
 	var seen: Dictionary = s.notebook.get(target, {})
 	text += "\n\nPrices: " + ("last seen on day %d (see notebook)." % seen["day"] if not seen.is_empty() else "unknown.")
 	_travel_info.text = text

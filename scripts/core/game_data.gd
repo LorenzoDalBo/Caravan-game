@@ -90,6 +90,25 @@ func route_danger(a: String, b: String) -> float:
 	return 0.0
 
 
+## Fewest travel days between two towns over the road network.
+func shortest_days(a: String, b: String) -> int:
+	var best := {a: 0}
+	var open := [a]
+	while not open.is_empty():
+		open.sort_custom(func(x, y): return best[x] < best[y])
+		var cur: String = open.pop_front()
+		if cur == b:
+			return best[cur]
+		var nb := neighbours(cur)
+		for n in nb:
+			var d: int = best[cur] + nb[n]
+			if not best.has(n) or d < best[n]:
+				best[n] = d
+				if not open.has(n):
+					open.append(n)
+	return -1
+
+
 ## Terrain of the road between two towns ("road", "forest", "plain").
 func route_terrain(a: String, b: String) -> String:
 	for r in routes:

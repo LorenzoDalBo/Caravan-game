@@ -34,5 +34,65 @@
     "max_price_factor": 3.0,
     "buy_sell_spread": 0.15,
     "daily_restock_rate": 0.12
+  },
+  "reputation": {
+    "min": -50,
+    "max": 100,
+    "price_bonus_per_point": 0.001,
+    "contract_done": 15,
+    "contract_done_origin": 5,
+    "contract_failed": -20,
+    "sell_in_demand_units_per_point": 10,
+    "levels": [
+      [
+        -50,
+        "Hated"
+      ],
+      [
+        -20,
+        "Distrusted"
+      ],
+      [
+        0,
+        "Unknown"
+      ],
+      [
+        15,
+        "Known"
+      ],
+      [
+        40,
+        "Trusted"
+      ],
+      [
+        70,
+        "Honoured"
+      ]
+    ]
+  },
+  "contracts": {
+    "per_town": 2,
+    "refresh_days": 7,
+    "max_active": 2,
+    "haul": {
+      "weight": [
+        40,
+        120
+      ],
+      "reward_per_kg_per_day": 0.6,
+      "base_reward": 40,
+      "slack_days": 3,
+      "cargo_name": "Sealed crates"
+    },
+    "supply": {
+      "quantity": [
+        10,
+        25
+      ],
+      "price_mult": 1.6,
+      "slack_days": 5
+    },
+    "trusted_rep": 20,
+    "trusted_reward_mult": 1.4
   }
 }

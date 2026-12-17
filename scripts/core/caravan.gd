@@ -6,6 +6,7 @@ extends RefCounted
 
 var gold: int = 0
 var oxen: int = 0
+var sealed_cargo_kg: float = 0.0   ## contract crates: count toward load, cannot be sold
 var cargo: Dictionary = {}       ## good id -> units (rations included)
 var members: Array[Dictionary] = []
 var days_without_food: int = 0
@@ -106,7 +107,7 @@ func capacity() -> float:
 
 
 func load_weight() -> float:
-	var total := 0.0
+	var total := sealed_cargo_kg
 	for gid in cargo:
 		total += cargo[gid] * _data.good_weight(gid)
 	return total

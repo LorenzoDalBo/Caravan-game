@@ -9,6 +9,8 @@ var _data: GameData
 var _equilibrium_price: Dictionary = {}   ## good id -> price when stock == target
 var _target_stock: Dictionary = {}        ## good id -> target stock
 var stock: Dictionary = {}                ## good id -> current stock (float)
+## Price edge from the player's reputation here: buy cheaper, sell dearer.
+var reputation_bonus: float = 0.0
 
 
 func _init(data: GameData, p_town_id: String) -> void:
@@ -47,13 +49,13 @@ func mid_price(gid: String, stock_offset: float = 0.0) -> float:
 ## What the player pays for the next unit.
 func buy_price(gid: String, stock_offset: float = 0.0) -> int:
 	var spread := float(_data.rules["market"]["buy_sell_spread"])
-	return maxi(1, roundi(mid_price(gid, stock_offset) * (1.0 + spread / 2.0)))
+	return maxi(1, roundi(mid_price(gid, stock_offset) * (1.0 + spread / 2.0) * (1.0 - reputation_bonus)))
 
 
 ## What the player receives for the next unit.
 func sell_price(gid: String, stock_offset: float = 0.0) -> int:
 	var spread := float(_data.rules["market"]["buy_sell_spread"])
-	return maxi(1, roundi(mid_price(gid, stock_offset) * (1.0 - spread / 2.0)))
+	return maxi(1, roundi(mid_price(gid, stock_offset) * (1.0 - spread / 2.0) * (1.0 + reputation_bonus)))
 
 
 ## Whole units the market can still sell.

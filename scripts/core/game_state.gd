@@ -26,6 +26,11 @@ var control_mode: String = "commander"
 ## Guards for hire: town id -> {"day": int, "list": [guard records with "cost"]}.
 var recruits: Dictionary = {}
 var last_ale_day: int = -1
+var reputation: Dictionary = {}       ## town id -> int
+var _demand_sales: Dictionary = {}    ## town id -> units of wanted goods sold (toward reputation)
+var contract_offers: Dictionary = {}  ## town id -> {"day": int, "list": [contract]}
+var contracts: Array = []             ## accepted contracts
+var _next_contract_id: int = 1
 
 
 func _init(p_data: GameData, seed_value: int = -1) -> void:
@@ -105,6 +110,13 @@ func sell(gid: String, qty: int) -> Dictionary:
 	caravan.gold += revenue
 	caravan.cargo[gid] -= qty
 	m.apply_sell(gid, qty)
+	if gid in data.towns_by_id[current_town].get("consumes", []):
+		var per := int(data.rules["reputation"]["sell_in_demand_units_per_point"])
+		var before: int = _demand_sales.get(current_town, 0) / per
+		_demand_sales[current_town] = _demand_sales.get(current_town, 0) + qty
+		var gained: int = _demand_sales[current_town] / per - before
+		if gained > 0:
+			change_reputation(current_town, gained)
 	_record_prices(current_town)
 	return _ok("Sold %d %s for %d gold." % [qty, data.good_name(gid), revenue])
 
@@ -342,6 +354,141 @@ func finish_combat() -> Dictionary:
 	return _continue_journey()
 
 
+# --- Reputation ----------------------------------------------------------------
+
+func get_reputation(town_id: String) -> int:
+	return int(reputation.get(town_id, 0))
+
+
+func change_reputation(town_id: String, delta: int) -> void:
+	var r: Dictionary = data.rules["reputation"]
+	var value := clampi(get_reputation(town_id) + delta, int(r["min"]), int(r["max"]))
+	reputation[town_id] = value
+	markets[town_id].reputation_bonus = value * float(r["price_bonus_per_point"])
+	if delta != 0:
+		_log("Reputation in %s: %+d (now %s)." % [data.town_name(town_id), delta, reputation_name(town_id)])
+
+
+func reputation_name(town_id: String) -> String:
+	var v := get_reputation(town_id)
+	var name := ""
+	for level in data.rules["reputation"]["levels"]:
+		if v >= int(level[0]):
+			name = level[1]
+	return "%s (%+d)" % [name, v]
+
+
+# --- Contracts -------------------------------------------------------------------
+
+## Contracts on offer in the current town (refreshed every few days).
+func town_contracts() -> Array:
+	var cr: Dictionary = data.rules["contracts"]
+	var entry: Dictionary = contract_offers.get(current_town, {})
+	if entry.is_empty() or day - int(entry["day"]) >= int(cr["refresh_days"]):
+		var list := []
+		for i in int(cr["per_town"]):
+			list.append(_make_contract(current_town))
+		entry = {"day": day, "list": list}
+		contract_offers[current_town] = entry
+	return entry["list"]
+
+
+func _make_contract(origin: String) -> Dictionary:
+	var cr: Dictionary = data.rules["contracts"]
+	var others: Array = data.towns.map(func(t): return t["id"]).filter(func(id): return id != origin)
+	var dest: String = others[rng.randi_range(0, others.size() - 1)]
+	var days := data.shortest_days(origin, dest)
+	var trusted := rng.randf() < 0.35
+	var c := {"id": _next_contract_id, "origin": origin, "dest": dest, "min_rep": 0}
+	_next_contract_id += 1
+	if rng.randf() < 0.5:
+		var h: Dictionary = cr["haul"]
+		var kg := rng.randi_range(int(h["weight"][0]), int(h["weight"][1]))
+		c["kind"] = "haul"
+		c["weight"] = kg
+		c["deadline_days"] = days + int(h["slack_days"])
+		c["reward"] = int(h["base_reward"]) + roundi(kg * float(h["reward_per_kg_per_day"]) * days)
+	else:
+		var sp: Dictionary = cr["supply"]
+		var wanted: Array = data.towns_by_id[dest].get("consumes", [])
+		var gid: String = wanted[rng.randi_range(0, wanted.size() - 1)]
+		var qty := rng.randi_range(int(sp["quantity"][0]), int(sp["quantity"][1]))
+		c["kind"] = "supply"
+		c["good"] = gid
+		c["qty"] = qty
+		c["deadline_days"] = days + int(sp["slack_days"])
+		c["reward"] = roundi(qty * float(data.goods_by_id[gid]["base_price"]) * float(sp["price_mult"]))
+	if trusted:
+		c["min_rep"] = int(cr["trusted_rep"])
+		c["reward"] = roundi(c["reward"] * float(cr["trusted_reward_mult"]))
+	return c
+
+
+func describe_contract(c: Dictionary) -> String:
+	var dest := data.town_name(c["dest"])
+	var due := ("by day %d" % c["deadline"]) if c.has("deadline") else ("within %d days" % c["deadline_days"])
+	if c["kind"] == "haul":
+		return "Haul %d kg of sealed crates to %s %s. Pays %d gold." % [c["weight"], dest, due, c["reward"]]
+	return "Bring %d %s to %s %s. Pays %d gold." % [c["qty"], data.good_name(c["good"]), dest, due, c["reward"]]
+
+
+func accept_contract(index: int) -> Dictionary:
+	if game_over or not journey.is_empty():
+		return _fail("Contracts are signed in town.")
+	var list := town_contracts()
+	if index < 0 or index >= list.size():
+		return _fail("No such contract.")
+	var c: Dictionary = list[index]
+	if contracts.size() >= int(data.rules["contracts"]["max_active"]):
+		return _fail("You already have as many contracts as you can handle.")
+	if get_reputation(current_town) < int(c["min_rep"]):
+		return _fail("%s only deals with merchants it trusts." % data.town_name(current_town))
+	if c["kind"] == "haul" and caravan.free_weight() < c["weight"]:
+		return _fail("Not enough room in the wagon for %d kg of crates." % c["weight"])
+	list.remove_at(index)
+	c["deadline"] = day + int(c["deadline_days"])
+	if c["kind"] == "haul":
+		caravan.sealed_cargo_kg += c["weight"]
+	contracts.append(c)
+	return _ok("Contract signed: " + describe_contract(c))
+
+
+func can_deliver(c: Dictionary) -> bool:
+	if current_town != c["dest"] or not journey.is_empty():
+		return false
+	return c["kind"] == "haul" or caravan.cargo.get(c["good"], 0) >= c["qty"]
+
+
+func deliver_contract(index: int) -> Dictionary:
+	if index < 0 or index >= contracts.size():
+		return _fail("No such contract.")
+	var c: Dictionary = contracts[index]
+	if not can_deliver(c):
+		return _fail("You cannot deliver that here yet.")
+	if c["kind"] == "haul":
+		caravan.sealed_cargo_kg = maxf(0.0, caravan.sealed_cargo_kg - c["weight"])
+	else:
+		caravan.cargo[c["good"]] -= c["qty"]
+	contracts.remove_at(index)
+	caravan.gold += c["reward"]
+	var r: Dictionary = data.rules["reputation"]
+	change_reputation(c["dest"], int(r["contract_done"]))
+	if c["origin"] != c["dest"]:
+		change_reputation(c["origin"], int(r["contract_done_origin"]))
+	return _ok("Contract fulfilled in %s: %d gold." % [data.town_name(c["dest"]), c["reward"]])
+
+
+func _check_contract_deadlines() -> void:
+	for i in range(contracts.size() - 1, -1, -1):
+		var c: Dictionary = contracts[i]
+		if day > int(c["deadline"]):
+			contracts.remove_at(i)
+			if c["kind"] == "haul":
+				caravan.sealed_cargo_kg = maxf(0.0, caravan.sealed_cargo_kg - c["weight"])
+			_log("Day %d: you missed a deadline. The contract with %s is void." % [day, data.town_name(c["origin"])])
+			change_reputation(c["origin"], int(data.rules["reputation"]["contract_failed"]))
+
+
 # --- Oxen and wounds -----------------------------------------------------------
 
 func buy_ox() -> Dictionary:
@@ -417,6 +564,7 @@ func _advance_day() -> void:
 		caravan.guards -= deserters
 		_log("Day %d: %d unpaid guard(s) left the caravan." % [day, deserters])
 
+	_check_contract_deadlines()
 	var mo: Dictionary = data.combat["morale"]
 	if journey.is_empty():
 		for m in caravan.members:
