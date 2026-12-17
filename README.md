@@ -132,3 +132,13 @@ godot --headless -s res://tools/full_run_sim.gd
 # Screenshots (needs a display)
 godot -s res://tools/screenshots.gd -- /path/to/output
 ```
+
+## Windows build
+
+Install the Godot 4.8 export templates, then run:
+
+```
+godot --headless --export-release "Windows Desktop" build/windows/CaravanGame.exe
+```
+
+The game data is packed inside the .exe, so it runs on its own. Saves go to `%APPDATA%\Godot\app_userdata\Caravan Game\`.
