@@ -100,10 +100,11 @@ static func wound_total(member: Dictionary) -> int:
 	return total
 
 
-## What the oxen can pull, capped by the wagon itself.
+## What the oxen can pull (or the crew by hand, with no oxen), capped by the wagon itself.
 func capacity() -> float:
 	var r: Dictionary = _data.rules["caravan"]
-	return minf(float(r["wagon_capacity"]), oxen * float(r["capacity_per_ox"]))
+	var pulled := maxf(float(r.get("hand_capacity", 0)), oxen * float(r["capacity_per_ox"]))
+	return minf(float(r["wagon_capacity"]), pulled)
 
 
 func load_weight() -> float:

@@ -29,7 +29,9 @@
       "forest": 0.5,
       "plain": 1.5,
       "ash": 1.5
-    }
+    },
+    "hand_capacity": 60,
+    "work_pay_per_day": 15
   },
   "market": {
     "produced_price_mod": 0.6,
@@ -106,9 +108,9 @@
     "trusted_reward_mult": 1.4
   },
   "disease": {
-    "daily_damage": 8,
+    "daily_damage": 5,
     "morale_per_day": -3,
-    "duration_days": 7,
+    "duration_days": 6,
     "contagion_per_sick_per_day": 0.06,
     "infection_chance_per_torso_wound": 0.04,
     "hungry_infection_chance": 0.08,

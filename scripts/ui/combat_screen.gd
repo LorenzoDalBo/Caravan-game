@@ -336,10 +336,21 @@ func _refresh() -> void:
 		w.pressed.connect(func(): _pending_skill = ""; combat.wait())
 		_skill_box.add_child(w)
 		if u.kind == "leader":
+			var flee := Button.new()
+			flee.text = "Abandon the cargo and flee"
+			flee.tooltip_text = "Ends the battle. Everyone gets away; all trade goods and contract crates are lost."
+			flee.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			flee.pressed.connect(func(): combat.flee())
+			_skill_box.add_child(flee)
 			_add_order_rows()
 
 	if combat.finished:
-		_result_label.text = ("Victory! %d gold found." % combat.gold_reward) if combat.victory else "Defeat. Your leader has fallen."
+		if combat.victory:
+			_result_label.text = "Victory! %d gold found." % combat.gold_reward
+		elif combat.fled:
+			_result_label.text = "You got away. The cargo did not."
+		else:
+			_result_label.text = "Defeat. Your leader has fallen."
 		_result_box.show()
 
 

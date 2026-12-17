@@ -257,8 +257,6 @@ func can_travel(to_town: String) -> Dictionary:
 		return _fail("You are already here.", false)
 	if travel_days(to_town) < 0:
 		return _fail("No road leads there from here.", false)
-	if caravan.oxen <= 0:
-		return _fail("You have no oxen to pull the wagon.", false)
 	if caravan.load_weight() > caravan.capacity() + 0.001:
 		return _fail("The wagon is too heavy for your oxen (%d / %d kg). Sell goods or buy an ox." % [roundi(caravan.load_weight()), roundi(caravan.capacity())], false)
 	return {"ok": true, "message": ""}
@@ -480,6 +478,21 @@ func finish_combat() -> Dictionary:
 	if c.oxen_lost > 0:
 		caravan.oxen = maxi(0, caravan.oxen - c.oxen_lost)
 		_log("%d ox(en) died in the fight. The wagon can now carry %d kg." % [c.oxen_lost, roundi(caravan.capacity())])
+	if c.fled:
+		var lost := []
+		for g in data.goods:
+			if caravan.cargo[g["id"]] > 0:
+				lost.append("%d %s" % [caravan.cargo[g["id"]], g["name"]])
+				caravan.cargo[g["id"]] = 0
+		for i in range(contracts.size() - 1, -1, -1):
+			if contracts[i]["kind"] == "haul":
+				_log("The sealed crates for %s are lost. The contract is void." % data.town_name(contracts[i]["dest"]))
+				change_reputation(contracts[i]["origin"], int(data.rules["reputation"]["contract_failed"]))
+				contracts.remove_at(i)
+		caravan.sealed_cargo_kg = 0.0
+		if not lost.is_empty():
+			_log("You fled, leaving behind " + ", ".join(lost) + ".")
+		return _continue_journey()
 	if not c.victory:
 		game_over = true
 		journey = {}
@@ -689,6 +702,22 @@ func treat(member_index: int) -> Dictionary:
 	return _ok("You treat %s's %s." % [m["name"], worst])
 
 
+## Spend a day hauling sacks at the docks or the market for a few coins.
+func work_day() -> Dictionary:
+	if game_over:
+		return _fail("The journey is over.")
+	if not journey.is_empty():
+		return _fail("You are on the road.")
+	var pay := int(data.rules["caravan"]["work_pay_per_day"])
+	_advance_day()
+	if game_over:
+		changed.emit()
+		return {"ok": false, "message": "The journey is over."}
+	caravan.gold += pay
+	_record_prices(current_town)
+	return _ok("Day %d. You spend the day hauling sacks in %s and earn %d gold." % [day, data.town_name(current_town), pay])
+
+
 ## Spend a day in town (lets prices recover; still costs food and wages).
 func wait_day() -> Dictionary:
 	if game_over:
@@ -741,7 +770,7 @@ func _advance_day() -> void:
 		_log("Day %d: there is not enough food. The crew goes hungry." % day)
 		for m in caravan.members:
 			caravan.change_morale(m, int(mo["hungry_per_day"]))
-		_harm_crew(int(rules["starving_health_loss_per_day"]), "starves to death", "you die of hunger on the road")
+		_harm_crew(int(rules["starving_health_loss_per_day"]), "starves to death", "you die of hunger")
 		if game_over:
 			return
 
@@ -758,7 +787,7 @@ func _advance_day() -> void:
 			_log("Day %d: the water barrels are empty. The crew suffers from thirst." % day)
 			for m in caravan.members:
 				caravan.change_morale(m, int(mo["thirsty_per_day"]))
-			_harm_crew(int(rules["thirst_health_loss_per_day"]), "dies of thirst", "you die of thirst on the road")
+			_harm_crew(int(rules["thirst_health_loss_per_day"]), "dies of thirst", "you die of thirst")
 			if game_over:
 				return
 

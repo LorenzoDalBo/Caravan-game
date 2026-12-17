@@ -119,11 +119,17 @@ func _build_market_tab() -> Control:
 	_market_grid.add_theme_constant_override("h_separation", 10)
 	_market_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_market_grid)
+	var day_row := HBoxContainer.new()
+	box.add_child(day_row)
 	var wait := Button.new()
 	wait.text = "Wait one day in town"
-	wait.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	wait.pressed.connect(func(): Game.state.wait_day())
-	box.add_child(wait)
+	day_row.add_child(wait)
+	var work := Button.new()
+	work.text = "Work a day for coin (+%d gold)" % int(Game.data.rules["caravan"]["work_pay_per_day"])
+	work.tooltip_text = "Odd jobs in town. Slow, but it keeps a broke caravan alive."
+	work.pressed.connect(func(): Game.state.work_day())
+	day_row.add_child(work)
 	return box
 
 

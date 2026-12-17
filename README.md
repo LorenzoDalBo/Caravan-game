@@ -71,6 +71,10 @@ Open the folder in Godot (Import > select `project.godot`) and press F5.
 - **Battle**: click a red-highlighted enemy to attack, any tile to step toward it.
   Keys 1 to 4 (or the buttons) pick a skill, then click a yellow tile to aim it;
   right click or Esc cancels; Space waits. Fallen guards are gone for good.
+  On the leader's turn you can *abandon the cargo and flee*: everyone gets away, all trade
+  goods and contract crates are lost, and the trip continues.
+- **Broke?** Work a day in town for a few coins (Market tab). With no oxen the crew can
+  still drag a light wagon (60 kg).
 
 ## Project layout
 
@@ -87,6 +91,7 @@ Open the folder in Godot (Import > select `project.godot`) and press F5.
 | `tests/run_tests.gd` | Headless tests for the logic |
 | `tools/balance_sim.gd` | Greedy-trader simulation to check the economy |
 | `tools/combat_sim.gd` | Auto-played ambushes: win rate and losses by crew size and danger |
+| `tools/full_run_sim.gd` | Whole runs with every system on, played by a simple bot (crash and survival check) |
 | `tools/screenshots.gd` | Renders screenshots of each tab |
 
 All balance numbers live in `data/*.json`; change them and restart, no code changes needed.
@@ -120,6 +125,9 @@ godot --headless -s res://tools/balance_sim.gd
 
 # Combat check: win rate by number of guards and road danger
 godot --headless -s res://tools/combat_sim.gd
+
+# Whole runs with everything on (trade, ambushes, events, survival)
+godot --headless -s res://tools/full_run_sim.gd
 
 # Screenshots (needs a display)
 godot -s res://tools/screenshots.gd -- /path/to/output

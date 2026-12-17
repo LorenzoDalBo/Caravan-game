@@ -89,6 +89,7 @@ var turn_index: int = 0
 var round_number: int = 1
 var finished: bool = false
 var victory: bool = false
+var fled: bool = false
 var log_lines: Array[String] = []
 var gold_reward: int = 0
 var oxen_lost: int = 0
@@ -299,6 +300,19 @@ func needs_input() -> bool:
 	if current_unit().panicking:
 		return false
 	return control_mode == "commander" or current_unit().kind == "leader"
+
+
+## Leader's turn only: abandon the cargo and run. The battle ends; the crew
+## gets away, the trade goods do not.
+func flee() -> bool:
+	if not is_player_turn() or current_unit().kind != "leader":
+		return false
+	finished = true
+	victory = false
+	fled = true
+	_log("You cut the cargo loose and run for it.")
+	changed.emit()
+	return true
 
 
 func set_control_mode(mode: String) -> void:

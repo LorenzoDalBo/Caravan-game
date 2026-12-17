@@ -69,6 +69,9 @@ func _init() -> void:
 		"test_faction_reputation_spreads",
 		"test_new_weapon_skills",
 		"test_every_terrain_has_a_working_battle",
+		"test_flee_saves_crew_loses_cargo",
+		"test_no_oxen_hand_pull",
+		"test_work_day_pays",
 		"test_save_and_load_round_trip",
 		"test_cannot_save_on_the_road",
 	]
@@ -1009,3 +1012,41 @@ func test_every_terrain_has_a_working_battle() -> void:
 		_check(c.map_id == terrain, "%s map used" % terrain)
 		_play_out(c)
 		_check(c.finished, "%s battle finishes" % terrain)
+
+
+func test_flee_saves_crew_loses_cargo() -> void:
+	var s := _new_state()
+	s.caravan.cargo["iron"] = 10
+	s.ambushes_enabled = true
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 100.0
+	s.travel("pinewatch")
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 0.0
+	while not s.combat.needs_input() or s.combat.current_unit().kind != "leader":
+		if s.combat.needs_input():
+			s.combat.wait()
+		else:
+			s.combat.run_ai_turn()
+	_check(s.combat.flee(), "leader can flee")
+	var r := s.finish_combat()
+	_check(not s.game_over, "fleeing is not the end")
+	_check(s.caravan.cargo["iron"] == 0, "trade goods are lost")
+	_check(s.caravan.rations() > 0, "supplies are kept")
+	_check(r["ok"] and s.current_town == "pinewatch", "the trip continues")
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 0.35
+
+
+func test_no_oxen_hand_pull() -> void:
+	var s := _new_state()
+	s.caravan.oxen = 0
+	_check(s.caravan.capacity() > 0, "the crew can drag a light wagon")
+	s.caravan.cargo["iron"] = 0
+	_check(s.can_travel("pinewatch")["ok"], "can leave with a light load and no oxen")
+	s.caravan.cargo["iron"] = 30
+	_check(not s.can_travel("pinewatch")["ok"], "but not with a heavy one")
+
+
+func test_work_day_pays() -> void:
+	var s := _new_state()
+	s.caravan.gold = 0
+	s.caravan.guards = 0
+	_check(s.work_day()["ok"] and s.caravan.gold == int(s.data.rules["caravan"]["work_pay_per_day"]), "a day of work pays")
