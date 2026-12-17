@@ -18,6 +18,9 @@ var _notebook_grid: GridContainer
 var _caravan_info: Label
 var _crew_grid: GridContainer
 var _hire_row: HBoxContainer
+var _ox_label: Label
+var _buy_ox: Button
+var _sell_ox: Button
 var _cargo_grid: GridContainer
 var _combat_screen: CombatScreen
 var _log: RichTextLabel
@@ -143,11 +146,21 @@ func _build_caravan_tab() -> Control:
 	box.name = "Caravan"
 	_caravan_info = Label.new()
 	box.add_child(_caravan_info)
+	var ox_row := HBoxContainer.new()
+	box.add_child(ox_row)
+	_ox_label = Label.new()
+	ox_row.add_child(_ox_label)
+	_buy_ox = Button.new()
+	_buy_ox.pressed.connect(func(): Game.state.buy_ox())
+	ox_row.add_child(_buy_ox)
+	_sell_ox = Button.new()
+	_sell_ox.pressed.connect(func(): Game.state.sell_ox())
+	ox_row.add_child(_sell_ox)
 	var crew_title := Label.new()
-	crew_title.text = "\nCrew"
+	crew_title.text = "\nCrew  (wounds heal slowly while fed; medicine heals one level at once)"
 	box.add_child(crew_title)
 	_crew_grid = GridContainer.new()
-	_crew_grid.columns = 4
+	_crew_grid.columns = 6
 	_crew_grid.add_theme_constant_override("h_separation", 24)
 	box.add_child(_crew_grid)
 	_hire_row = HBoxContainer.new()
@@ -196,9 +209,9 @@ func _refresh() -> void:
 	var s: GameState = Game.state
 	var c := s.caravan
 	var food_days := c.rations() / maxi(1, c.daily_rations())
-	_status.text = "Day %d   |   %s   |   Gold %d   |   Load %d / %d kg   |   Rations %d (%d days)   |   Guards %d   |   Your health %d" % [
+	_status.text = "Day %d   |   %s   |   Gold %d   |   Load %d / %d kg   |   Rations %d (%d days)   |   Oxen %d   |   Guards %d   |   Your health %d" % [
 		s.day, s.data.town_name(s.current_town), c.gold, roundi(c.load_weight()), roundi(c.capacity()),
-		c.rations(), food_days, c.guards, c.leader_health]
+		c.rations(), food_days, c.oxen, c.guards, c.leader_health]
 	_refresh_market()
 	_refresh_travel()
 	_map.queue_redraw()
@@ -269,10 +282,11 @@ func _refresh_travel() -> void:
 	else:
 		var days := s.travel_days(target)
 		var danger := s.data.route_danger(s.current_town, target)
+		var terrain := s.data.route_terrain(s.current_town, target)
 		var food := days * s.caravan.daily_rations()
 		var wages := days * s.caravan.daily_wages()
-		text += "Journey: %d days\nRoad danger: %s\nRations needed: %d (you have %d)\nWages: %d gold (you have %d)" % [
-			days, _danger_word(danger), food, s.caravan.rations(), wages, s.caravan.gold]
+		text += "Journey: %d days\nRoad: %s, danger %s\nRations needed: %d (you have %d)\nWages: %d gold (you have %d)" % [
+			days, terrain, _danger_word(danger), food, s.caravan.rations(), wages, s.caravan.gold]
 		if food > s.caravan.rations():
 			text += "\n\nWarning: not enough food. The crew will starve on the road."
 		if wages > s.caravan.gold:
@@ -335,6 +349,13 @@ func _refresh_caravan() -> void:
 		var m: Dictionary = c.members[i]
 		_add_label(_crew_grid, m["name"] + (" (leader)" if m["leader"] else ""), COL_GOOD)
 		_add_label(_crew_grid, "Health %d / %d" % [m["hp"], m["max_hp"]], COL_GOOD if m["hp"] > m["max_hp"] / 2 else COL_DEAR)
+		var wtext := CombatScreen._wound_text(m["wounds"])
+		_add_label(_crew_grid, "Wounds: " + wtext if wtext != "" else "No wounds", COL_DEAR if wtext != "" else COL_DIM)
+		var treat := Button.new()
+		treat.text = "Treat (1 medicine)"
+		treat.disabled = wtext == "" or c.cargo.get("medicine", 0) <= 0
+		treat.pressed.connect(func(): Game.state.treat(i))
+		_crew_grid.add_child(treat)
 		var pick := OptionButton.new()
 		for wid in weapon_ids:
 			pick.add_item(weapons[wid]["name"])
@@ -348,6 +369,12 @@ func _refresh_caravan() -> void:
 			dismiss.text = "Dismiss"
 			dismiss.pressed.connect(func(): Game.state.dismiss_guard(i))
 			_crew_grid.add_child(dismiss)
+	var ox_price := int(rules["ox_price"])
+	_ox_label.text = "Oxen: %d / %d (each pulls %d kg)   " % [c.oxen, int(rules["max_oxen"]), int(rules["capacity_per_ox"])]
+	_buy_ox.text = "Buy ox (%d gold)" % ox_price
+	_buy_ox.disabled = c.oxen >= int(rules["max_oxen"]) or c.gold < ox_price or s.game_over
+	_sell_ox.text = "Sell ox (%d gold)" % (ox_price / 2)
+	_sell_ox.disabled = c.oxen <= 0 or s.game_over
 	for b in _hire_row.get_children():
 		b.disabled = c.guards >= int(rules["max_guards"]) or c.gold < int(rules["guard_hire_cost"]) or s.game_over
 	_clear(_cargo_grid)

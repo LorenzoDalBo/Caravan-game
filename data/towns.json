@@ -98,43 +98,50 @@
       "from": "saltmere",
       "to": "ashford",
       "days": 3,
-      "danger": 0.2
+      "danger": 0.2,
+      "terrain": "plain"
     },
     {
       "from": "saltmere",
       "to": "vell_crossing",
       "days": 5,
-      "danger": 0.4
+      "danger": 0.4,
+      "terrain": "road"
     },
     {
       "from": "ashford",
       "to": "greyhold",
       "days": 3,
-      "danger": 0.3
+      "danger": 0.3,
+      "terrain": "road"
     },
     {
       "from": "ashford",
       "to": "vell_crossing",
       "days": 3,
-      "danger": 0.15
+      "danger": 0.15,
+      "terrain": "plain"
     },
     {
       "from": "ashford",
       "to": "pinewatch",
       "days": 4,
-      "danger": 0.35
+      "danger": 0.35,
+      "terrain": "forest"
     },
     {
       "from": "greyhold",
       "to": "pinewatch",
       "days": 4,
-      "danger": 0.5
+      "danger": 0.5,
+      "terrain": "forest"
     },
     {
       "from": "pinewatch",
       "to": "vell_crossing",
       "days": 3,
-      "danger": 0.3
+      "danger": 0.3,
+      "terrain": "forest"
     }
   ]
 }

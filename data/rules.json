@@ -5,7 +5,8 @@
     "rations": 20,
     "guard_weapons": [
       "spear"
-    ]
+    ],
+    "oxen": 2
   },
   "caravan": {
     "wagon_capacity": 300,
@@ -14,7 +15,10 @@
     "guard_daily_wage": 6,
     "rations_per_person_per_day": 1,
     "starving_health_loss_per_day": 20,
-    "fed_health_regen_per_day": 5
+    "fed_health_regen_per_day": 5,
+    "capacity_per_ox": 150,
+    "max_oxen": 2,
+    "ox_price": 100
   },
   "market": {
     "produced_price_mod": 0.6,

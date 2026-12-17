@@ -37,7 +37,7 @@ func _draw() -> void:
 		var col := Color(0.85, 0.7, 0.4) if from_here else Color(0.4, 0.36, 0.3)
 		draw_line(a, b, col, 3.0 if from_here else 2.0)
 		var mid := (a + b) / 2.0
-		draw_string(_font, mid + Vector2(-14, -4), "%dd" % int(r["days"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+		draw_string(_font, mid + Vector2(-24, -4), "%dd %s" % [int(r["days"]), r.get("terrain", "road")], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
 
 	for t in data.towns:
 		var id: String = t["id"]

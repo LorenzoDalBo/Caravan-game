@@ -17,13 +17,14 @@ const DIRS: Array[Vector2i] = [
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
 ]
 const NO_TILE := Vector2i(-1, -1)
-const BLOCKING := ["#", "T", "W", "O"]   ## Terrain that stops movement and arrows.
+const BLOCKING := ["#", "T", "W"]   ## Terrain that stops movement and arrows.
+const WOUND_PARTS := ["head", "torso", "arms", "legs"]
 
 
 class Unit:
 	extends RefCounted
 	var id: int
-	var team: String            ## "player" or "enemy"
+	var team: String            ## "player", "enemy" or "neutral" (oxen)
 	var name: String
 	var kind: String            ## enemy type id, or "leader" / "guard"
 	var weapon: String = ""     ## weapon id for crew, "" for enemies
@@ -47,6 +48,11 @@ class Unit:
 	var member_index: int = -1       ## index in Caravan.members for crew
 	var stolen: Dictionary = {}      ## good id (or "gold") -> amount, for looters
 	var escaped: bool = false
+	var wounds: Dictionary = {"head": 0, "torso": 0, "arms": 0, "legs": 0}
+	var base_accuracy: float
+	var base_dodge: float
+	var base_max_energy: int = 0
+	var flee_below: float = 0.0
 
 	func alive() -> bool:
 		return hp > 0 and not escaped
@@ -69,22 +75,31 @@ var finished: bool = false
 var victory: bool = false
 var log_lines: Array[String] = []
 var gold_reward: int = 0
+var oxen_lost: int = 0
+var map_id: String
 var _rules: Dictionary
+var _wound_rules: Dictionary
 var _next_id: int = 1
 
 
-func _init(p_data: GameData, p_caravan: Caravan, enemy_types: Array, p_rng: RandomNumberGenerator, map_id: String = "road") -> void:
+func _init(p_data: GameData, p_caravan: Caravan, enemy_types: Array, p_rng: RandomNumberGenerator,
+		p_map_id: String = "road", intro: String = "", flip: bool = false) -> void:
 	data = p_data
 	caravan = p_caravan
 	rng = p_rng
+	map_id = p_map_id
 	_rules = data.combat["rules"]
+	_wound_rules = data.combat["wounds"]
 	var rows: Array = data.combat["maps"][map_id]
 	height = rows.size()
 	width = String(rows[0]).length()
 	var player_spawns: Array[Vector2i] = []
 	var enemy_spawns: Array[Vector2i] = []
+	var ox_spawns: Array[Vector2i] = []
 	for y in height:
 		var row: String = rows[y]
+		if flip:
+			row = row.reverse()
 		var clean := ""
 		for x in width:
 			var c := row[x]
@@ -94,6 +109,9 @@ func _init(p_data: GameData, p_caravan: Caravan, enemy_types: Array, p_rng: Rand
 			elif c == "E":
 				enemy_spawns.append(Vector2i(x, y))
 				c = "."
+			elif c == "O":
+				ox_spawns.append(Vector2i(x, y))
+				c = "="
 			clean += c
 		tiles.append(clean)
 
@@ -101,6 +119,8 @@ func _init(p_data: GameData, p_caravan: Caravan, enemy_types: Array, p_rng: Rand
 		if i >= player_spawns.size():
 			break
 		_add_crew_unit(i, player_spawns[i])
+	for i in mini(caravan.oxen, ox_spawns.size()):
+		_add_ox_unit(ox_spawns[i])
 
 	_shuffle(enemy_spawns)
 	for i in enemy_types.size():
@@ -109,29 +129,42 @@ func _init(p_data: GameData, p_caravan: Caravan, enemy_types: Array, p_rng: Rand
 		_add_enemy_unit(enemy_types[i], enemy_spawns[i])
 
 	_build_order()
-	_log("Ambush! %d enemies close in on the caravan." % enemy_types.size())
+	_log(intro if intro != "" else "Ambush! %d enemies close in on the caravan." % enemy_types.size())
 	_start_turn()
 
 
-## Picks enemy types for an ambush on a road with the given danger.
-static func roll_enemies(p_data: GameData, danger: float, p_rng: RandomNumberGenerator) -> Array:
-	var r: Dictionary = p_data.combat["rules"]
-	var lo := int(r["min_enemies"])
-	var hi := int(r["max_enemies"])
+## Sets up a random ambush for a road: picks the ambush type from the terrain,
+## the enemies from the type and the road's danger, and maybe mirrors the map.
+static func create_ambush(p_data: GameData, p_caravan: Caravan, terrain: String, danger: float,
+		p_rng: RandomNumberGenerator) -> CombatState:
+	var ambush_id: String = _weighted_pick(p_data.combat["terrain_ambushes"][terrain], p_rng)
+	var enemies := roll_enemies(p_data, danger, p_rng, ambush_id)
+	var intro: String = p_data.combat["ambushes"][ambush_id]["intro"]
+	return CombatState.new(p_data, p_caravan, enemies, p_rng, terrain, intro, p_rng.randf() < 0.5)
+
+
+## Picks enemy types for an ambush of the given type on a road with the given danger.
+static func roll_enemies(p_data: GameData, danger: float, p_rng: RandomNumberGenerator, ambush_id: String = "bandits") -> Array:
+	var a: Dictionary = p_data.combat["ambushes"][ambush_id]
+	var lo := int(a["min"])
+	var hi := int(a["max"])
 	var count := clampi(lo + roundi(danger * (hi - lo)) + p_rng.randi_range(-1, 1), lo, hi)
-	var weights: Dictionary = p_data.combat["enemy_weights"]
+	var result := []
+	for i in count:
+		result.append(_weighted_pick(a["weights"], p_rng))
+	return result
+
+
+static func _weighted_pick(weights: Dictionary, p_rng: RandomNumberGenerator) -> String:
 	var total := 0
 	for k in weights:
 		total += int(weights[k])
-	var result := []
-	for i in count:
-		var roll := p_rng.randi_range(1, total)
-		for k in weights:
-			roll -= int(weights[k])
-			if roll <= 0:
-				result.append(k)
-				break
-	return result
+	var roll := p_rng.randi_range(1, total)
+	for k in weights:
+		roll -= int(weights[k])
+		if roll <= 0:
+			return k
+	return weights.keys()[0]
 
 
 # --- Setup -------------------------------------------------------------------
@@ -153,14 +186,38 @@ func _add_crew_unit(member_index: int, pos: Vector2i) -> void:
 	u.max_hp = m["max_hp"]
 	u.max_energy = int(_rules["max_energy"])
 	u.energy = u.max_energy
-	u.accuracy = float(stats["accuracy"]) + float(weapon["accuracy_bonus"])
-	u.dodge = float(stats["dodge"])
+	u.base_accuracy = float(stats["accuracy"]) + float(weapon["accuracy_bonus"])
+	u.base_dodge = float(stats["dodge"])
+	u.base_max_energy = u.max_energy
 	u.armor = int(stats["armor"])
 	u.initiative = int(stats["initiative"])
 	u.damage = weapon["damage"]
 	u.attack_range = int(weapon["range"])
 	u.color = Color("#d9b44a") if m["leader"] else Color("#6f9fd0")
 	u.member_index = member_index
+	u.wounds = m.get("wounds", {"head": 0, "torso": 0, "arms": 0, "legs": 0}).duplicate()
+	_apply_wound_effects(u)
+	u.energy = u.max_energy
+	units.append(u)
+
+
+func _add_ox_unit(pos: Vector2i) -> void:
+	var o: Dictionary = data.combat["oxen"]
+	var u := Unit.new()
+	u.id = _next_id
+	_next_id += 1
+	u.team = "neutral"
+	u.name = o["name"]
+	u.kind = "ox"
+	u.pos = pos
+	u.hp = int(o["max_hp"])
+	u.max_hp = u.hp
+	u.base_accuracy = 0.0
+	u.base_dodge = float(o["dodge"])
+	u.armor = int(o["armor"])
+	u.ai = "none"
+	u.color = Color(o["color"])
+	_apply_wound_effects(u)
 	units.append(u)
 
 
@@ -175,8 +232,10 @@ func _add_enemy_unit(type_id: String, pos: Vector2i) -> void:
 	u.pos = pos
 	u.hp = int(e["max_hp"])
 	u.max_hp = u.hp
-	u.accuracy = float(e["accuracy"])
-	u.dodge = float(e["dodge"])
+	u.base_accuracy = float(e["accuracy"])
+	u.base_dodge = float(e["dodge"])
+	u.flee_below = float(e.get("flee_below", 0.0))
+	_apply_wound_effects(u)
 	u.armor = int(e["armor"])
 	u.initiative = int(e["initiative"])
 	u.damage = e["damage"]
@@ -187,7 +246,7 @@ func _add_enemy_unit(type_id: String, pos: Vector2i) -> void:
 
 
 func _build_order() -> void:
-	order = units.duplicate()
+	order = units.filter(func(x: Unit) -> bool: return x.team != "neutral")
 	order.sort_custom(func(a: Unit, b: Unit) -> bool:
 		if a.initiative != b.initiative:
 			return a.initiative > b.initiative
@@ -260,11 +319,16 @@ func has_los(a: Vector2i, b: Vector2i) -> bool:
 	return true
 
 
+## Units that [param u] may attack. Players fight enemies; enemies fight the
+## crew, and beasts also go for the oxen.
 func enemies_of(u: Unit) -> Array[Unit]:
 	var result: Array[Unit] = []
 	for o in units:
-		if o.on_field() and o.team != u.team:
-			result.append(o)
+		if not o.on_field() or o.team == u.team:
+			continue
+		if o.team == "neutral" and not (u.team == "enemy" and u.ai == "beast"):
+			continue
+		result.append(o)
 	return result
 
 
@@ -369,7 +433,7 @@ func step_toward(target: Vector2i) -> bool:
 	var step := _path_step(u.pos, goals)
 	if step == NO_TILE:
 		return false
-	u.pos = step
+	_move_unit(u, step)
 	_end_turn()
 	return true
 
@@ -487,6 +551,41 @@ func _lunge_landing(u: Unit, target: Unit) -> Vector2i:
 	return best
 
 
+# --- Wounds --------------------------------------------------------------------
+
+## Recomputes accuracy, dodge and max energy from base stats and wounds.
+func _apply_wound_effects(u: Unit) -> void:
+	var w := _wound_rules
+	u.accuracy = u.base_accuracy + u.wounds["arms"] * float(w["arms_accuracy"])
+	u.dodge = maxf(0.0, u.base_dodge + u.wounds["legs"] * float(w["legs_dodge"]))
+	if u.base_max_energy > 0:
+		u.max_energy = maxi(5, u.base_max_energy + u.wounds["head"] * int(w["head_max_energy"]))
+		u.energy = mini(u.energy, u.max_energy)
+
+
+func _maybe_wound(target: Unit, dmg: int) -> void:
+	if target.kind == "ox" or not target.alive():
+		return
+	var heavy := dmg >= target.max_hp * float(_wound_rules["heavy_hit_fraction"])
+	if not heavy and rng.randf() >= float(_wound_rules["chance_per_hit"]):
+		return
+	var part := _weighted_pick(_wound_rules["parts"], rng)
+	if target.wounds[part] >= int(_wound_rules["max_level"]):
+		return
+	target.wounds[part] += 1
+	_apply_wound_effects(target)
+	_log("%s is wounded in the %s." % [target.name, part])
+
+
+## Moves a unit one tile; wounded legs may make it stumble and stay put.
+func _move_unit(u: Unit, p: Vector2i) -> bool:
+	if rng.randf() < u.wounds["legs"] * float(_wound_rules["legs_stumble_chance"]):
+		_log("%s stumbles on a wounded leg." % u.name)
+		return false
+	u.pos = p
+	return true
+
+
 # --- Combat resolution ---------------------------------------------------------
 
 ## Rolls one attack. Returns true on a hit.
@@ -502,11 +601,15 @@ func _strike(attacker: Unit, target: Unit, mult: float, bonus: float) -> bool:
 	_log("%s hits %s for %d." % [attacker.name, target.name, dmg])
 	if target.hp == 0:
 		_on_death(target)
+	else:
+		_maybe_wound(target, dmg)
 	return true
 
 
 func _on_death(u: Unit) -> void:
 	_log("%s falls." % u.name)
+	if u.kind == "ox":
+		oxen_lost += 1
 	if not u.stolen.is_empty():
 		for k in u.stolen:
 			if k == "gold":
@@ -521,9 +624,23 @@ func _on_death(u: Unit) -> void:
 
 func _start_turn() -> void:
 	var u := current_unit()
+	var bleed: int = u.wounds["torso"] * int(_wound_rules["torso_bleed_per_turn"])
+	if bleed > 0 and u.alive():
+		u.hp = maxi(0, u.hp - bleed)
+		if u.hp == 0:
+			_log("%s bleeds out." % u.name)
+			_on_death(u)
 	u.energy = mini(u.max_energy, u.energy + int(_rules["energy_regen_per_turn"]))
 	for k in u.cooldowns.keys():
 		u.cooldowns[k] = maxi(0, u.cooldowns[k] - 1)
+
+
+## Test hook: run start-of-turn effects (bleeding, energy, cooldowns) on a unit.
+func _start_turn_for_test(u: Unit) -> void:
+	var saved := turn_index
+	turn_index = order.find(u)
+	_start_turn()
+	turn_index = saved
 
 
 func _end_turn() -> void:
@@ -542,8 +659,13 @@ func _end_turn() -> void:
 			turn_index = 0
 			round_number += 1
 		if order[turn_index].alive():
-			break
-	_start_turn()
+			_start_turn()
+			if order[turn_index].alive():
+				break
+			_check_end()
+			if finished:
+				changed.emit()
+				return
 	changed.emit()
 
 
@@ -562,11 +684,14 @@ func _check_end() -> void:
 	elif not enemies_left:
 		finished = true
 		victory = true
-		var g: Array = _rules["gold_per_bandit"]
 		for u in units:
 			if u.team == "enemy" and not u.escaped:
+				var g: Array = data.combat["enemies"][u.kind].get("gold", [0, 0])
 				gold_reward += rng.randi_range(int(g[0]), int(g[1]))
-		_log("The road is clear. You search the bodies and find %d gold." % gold_reward)
+		if gold_reward > 0:
+			_log("The road is clear. You search the bodies and find %d gold." % gold_reward)
+		else:
+			_log("The road is clear.")
 
 
 # --- Enemy AI ------------------------------------------------------------------
@@ -581,6 +706,8 @@ func run_enemy_turn() -> bool:
 			_ai_ranged(u)
 		"looter":
 			_ai_looter(u)
+		"beast":
+			_ai_beast(u)
 		_:
 			_ai_melee(u)
 	_end_turn()
@@ -607,7 +734,7 @@ func _ai_ranged(u: Unit) -> void:
 	if not adjacent.is_empty() and u.rooted == 0 and rng.randf() < float(_rules["archer_retreat_chance"]):
 		var away := _step_away(u, foes)
 		if away != NO_TILE:
-			u.pos = away
+			_move_unit(u, away)
 			return
 	var targets := attack_targets(u)
 	if not targets.is_empty():
@@ -621,24 +748,54 @@ func _ai_ranged(u: Unit) -> void:
 	_step_toward_team(u, "player")
 
 
+## Wolves: go for the oxen first, bite whatever is next to them, flee when hurt.
+func _ai_beast(u: Unit) -> void:
+	if u.hp < u.max_hp * u.flee_below:
+		_flee(u, "%s limps off into the brush." % u.name)
+		return
+	var targets := attack_targets(u)
+	if not targets.is_empty():
+		var best: Unit = null
+		for p in targets:
+			var t := unit_at(p)
+			if best == null or (t.kind == "ox" and best.kind != "ox") or (t.kind == best.kind and t.hp < best.hp):
+				best = t
+		_strike(u, best, 1.0, 0.0)
+		return
+	var has_ox := false
+	for o in units:
+		if o.kind == "ox" and o.on_field():
+			has_ox = true
+	_step_toward_team(u, "neutral" if has_ox else "player")
+
+
+func _at_edge(p: Vector2i) -> bool:
+	return p.x == 0 or p.y == 0 or p.x == width - 1 or p.y == height - 1
+
+
+## Runs for the nearest map edge; leaves the battle once there.
+func _flee(u: Unit, escape_text: String) -> void:
+	if _at_edge(u.pos):
+		u.escaped = true
+		_log(escape_text)
+		return
+	if u.rooted > 0:
+		return
+	var edges := {}
+	for x in width:
+		edges[Vector2i(x, 0)] = true
+		edges[Vector2i(x, height - 1)] = true
+	for y in height:
+		edges[Vector2i(0, y)] = true
+		edges[Vector2i(width - 1, y)] = true
+	var step := _path_step(u.pos, edges)
+	if step != NO_TILE:
+		_move_unit(u, step)
+
+
 func _ai_looter(u: Unit) -> void:
 	if not u.stolen.is_empty():
-		if u.pos.x == 0 or u.pos.y == 0 or u.pos.x == width - 1 or u.pos.y == height - 1:
-			u.escaped = true
-			_log("%s escapes into the wilds with your goods!" % u.name)
-			return
-		if u.rooted > 0:
-			return
-		var edges := {}
-		for x in width:
-			edges[Vector2i(x, 0)] = true
-			edges[Vector2i(x, height - 1)] = true
-		for y in height:
-			edges[Vector2i(0, y)] = true
-			edges[Vector2i(width - 1, y)] = true
-		var step := _path_step(u.pos, edges)
-		if step != NO_TILE:
-			u.pos = step
+		_flee(u, "%s escapes into the wilds with your goods!" % u.name)
 		return
 	# Steal from the wagon if standing next to it and there is something to take.
 	if _has_loot() and _next_to_wagon(u.pos):
@@ -657,7 +814,7 @@ func _ai_looter(u: Unit) -> void:
 				goals[p] = true
 	var step := _path_step(u.pos, goals)
 	if step != NO_TILE:
-		u.pos = step
+		_move_unit(u, step)
 	else:
 		_ai_melee(u)
 
@@ -714,7 +871,7 @@ func _step_toward_team(u: Unit, team: String) -> void:
 					goals[p] = true
 	var step := _path_step(u.pos, goals)
 	if step != NO_TILE:
-		u.pos = step
+		_move_unit(u, step)
 
 
 func _step_away(u: Unit, foes: Array[Unit]) -> Vector2i:

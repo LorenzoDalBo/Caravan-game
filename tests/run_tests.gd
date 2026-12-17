@@ -35,6 +35,14 @@ func _init() -> void:
 		"test_ambush_interrupts_and_resumes_travel",
 		"test_no_trading_on_the_road",
 		"test_hire_with_weapon",
+		"test_oxen_on_the_field",
+		"test_wolves_go_for_oxen",
+		"test_lost_ox_reduces_capacity",
+		"test_overloaded_wagon_cannot_leave",
+		"test_wounds_change_stats",
+		"test_medicine_treats_wounds",
+		"test_ambush_uses_road_terrain",
+		"test_all_ambush_types_finish",
 	]
 	for t in tests:
 		_current = t
@@ -422,3 +430,105 @@ func test_hire_with_weapon() -> void:
 	_check(s.hire_guard("bow")["ok"], "hire an archer")
 	_check(s.caravan.guards == n + 1 and s.caravan.members[-1]["weapon"] == "bow", "archer added")
 	_check(s.dismiss_guard()["ok"] and s.caravan.guards == n, "dismiss last guard")
+
+
+# --- Phase 3 -------------------------------------------------------------------
+
+func test_oxen_on_the_field() -> void:
+	var c := _combat(["bandit"])
+	var oxen := c.units.filter(func(u): return u.kind == "ox")
+	_check(oxen.size() == c.caravan.oxen, "one ox unit per ox in the caravan")
+	_check(not c.order.any(func(u): return u.kind == "ox"), "oxen never take turns")
+	var bandit = c.units.filter(func(u): return u.team == "enemy")[0]
+	_check(not c.enemies_of(bandit).any(func(u): return u.kind == "ox"), "bandits ignore oxen")
+
+
+func test_wolves_go_for_oxen() -> void:
+	var c := _combat(["wolf"])
+	var wolf = c.units.filter(func(u): return u.team == "enemy")[0]
+	var ox = c.units.filter(func(u): return u.kind == "ox")[0]
+	_check(c.enemies_of(wolf).has(ox), "wolves may attack oxen")
+	var before := CombatState.dist(wolf.pos, ox.pos)
+	for i in 8:
+		if c.finished:
+			break
+		if c.is_player_turn():
+			c.wait()
+		else:
+			c.run_enemy_turn()
+	_check(CombatState.dist(wolf.pos, ox.pos) < before, "wolf heads for the oxen")
+
+
+func test_lost_ox_reduces_capacity() -> void:
+	var s := _new_state()
+	var cap := s.caravan.capacity()
+	s.ambushes_enabled = true
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 100.0
+	s.travel("pinewatch")
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 0.0
+	for u in s.combat.units:
+		if u.kind == "ox":
+			u.hp = 0
+			s.combat._on_death(u)
+			break
+	for u in s.combat.units:
+		if u.team == "enemy":
+			u.hp = 0
+	s.combat._check_end()
+	s.finish_combat()
+	_check(s.caravan.oxen == 1, "one ox lost")
+	_check(s.caravan.capacity() < cap, "capacity drops with the ox")
+	_check(s.buy_ox()["ok"] and s.caravan.capacity() == cap, "buying an ox restores capacity")
+	s.data.combat["rules"]["base_ambush_chance_per_day"] = 0.35
+
+
+func test_overloaded_wagon_cannot_leave() -> void:
+	var s := _new_state()
+	s.caravan.cargo["iron"] = 40   # 200 kg
+	s.caravan.oxen = 1           # 150 kg
+	_check(not s.can_travel("pinewatch")["ok"], "too heavy to leave")
+	s.caravan.oxen = 2
+	_check(s.can_travel("pinewatch")["ok"], "fine with two oxen")
+
+
+func test_wounds_change_stats() -> void:
+	var s := _new_state()
+	s.caravan.members[0]["wounds"]["arms"] = 2
+	s.caravan.members[0]["wounds"]["head"] = 1
+	var rng := RandomNumberGenerator.new()
+	var c := CombatState.new(s.data, s.caravan, ["bandit"], rng)
+	var leader = c.units[0]
+	_check(leader.accuracy < leader.base_accuracy, "arm wounds lower accuracy")
+	_check(leader.max_energy < leader.base_max_energy, "head wounds lower energy")
+	leader.wounds["torso"] = 2
+	var hp: int = leader.hp
+	c._start_turn_for_test(leader)
+	_check(leader.hp == hp - 2, "torso wounds bleed each turn")
+
+
+func test_medicine_treats_wounds() -> void:
+	var s := _new_state()
+	s.caravan.members[1]["wounds"]["legs"] = 2
+	_check(not s.treat(1)["ok"], "no medicine, no treatment")
+	s.caravan.cargo["medicine"] = 1
+	_check(s.treat(1)["ok"], "treatment works")
+	_check(s.caravan.members[1]["wounds"]["legs"] == 1 and s.caravan.cargo["medicine"] == 0, "one level healed, one medicine used")
+
+
+func test_ambush_uses_road_terrain() -> void:
+	var s := _new_state()
+	var rng := RandomNumberGenerator.new()
+	var c := CombatState.create_ambush(s.data, s.caravan, "forest", 0.5, rng)
+	_check(c.map_id == "forest", "forest road gives a forest battle")
+
+
+func test_all_ambush_types_finish() -> void:
+	for ambush_id in GameData.load_default().combat["ambushes"]:
+		for seed_value in 5:
+			var s := _new_state()
+			s.caravan.guards = 3
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed_value
+			var c := CombatState.new(s.data, s.caravan, CombatState.roll_enemies(s.data, 0.5, rng, ambush_id), rng, "plain")
+			_play_out(c)
+			_check(c.finished, "%s battle %d finishes" % [ambush_id, seed_value])

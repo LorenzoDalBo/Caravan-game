@@ -198,8 +198,6 @@ func _draw_grid() -> void:
 					_grid.draw_circle(r.get_center(), CELL * 0.35, Color(0.13, 0.32, 0.15))
 				"#":
 					_grid.draw_rect(r.grow(-6), Color(0.55, 0.55, 0.57))
-				"O":
-					_grid.draw_string(font, r.position + Vector2(10, 27), "ox", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.15, 0.1, 0.05))
 
 	# Highlights for the active player unit.
 	if combat.is_player_turn():
@@ -228,7 +226,12 @@ func _draw_grid() -> void:
 		var frac := float(u.hp) / u.max_hp
 		var bar := Rect2(Vector2(u.pos) * CELL + Vector2(4, CELL - 6), Vector2(CELL - 8, 4))
 		_grid.draw_rect(bar, Color(0.2, 0, 0))
-		_grid.draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), Color(0.3, 0.85, 0.3) if u.team == "player" else Color(0.9, 0.3, 0.2))
+		var bar_col := Color(0.9, 0.3, 0.2)
+		if u.team == "player":
+			bar_col = Color(0.3, 0.85, 0.3)
+		elif u.team == "neutral":
+			bar_col = Color(0.85, 0.75, 0.3)
+		_grid.draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), bar_col)
 		if u.rooted > 0:
 			_grid.draw_rect(Rect2(Vector2(u.pos) * CELL, Vector2(CELL, CELL)).grow(-3), Color(0.6, 0.5, 0.9), false, 2.0)
 		if not u.stolen.is_empty():
@@ -241,7 +244,9 @@ func _draw_grid() -> void:
 func _unit_letter(u) -> String:
 	if u.team == "player":
 		return "L" if u.kind == "leader" else u.weapon.substr(0, 1).to_upper()
-	return {"bandit": "b", "bandit_archer": "a", "cutpurse": "c"}.get(u.kind, "?")
+	if u.kind == "ox":
+		return "ox"
+	return {"bandit": "b", "bandit_archer": "a", "cutpurse": "c", "wolf": "w"}.get(u.kind, "?")
 
 
 # --- Side panel --------------------------------------------------------------
@@ -266,6 +271,9 @@ func _refresh() -> void:
 			lines.append("Pinned: cannot move (%d)" % u.rooted)
 		if u.guard_turns > 0:
 			lines.append("On guard (%d)" % u.guard_turns)
+		var w := _wound_text(u.wounds)
+		if w != "":
+			lines.append("Wounds: " + w)
 		lines.append("")
 		lines.append("Click a red enemy to attack, a tile to step. Space: wait.")
 	else:
@@ -310,7 +318,18 @@ func _hover_text() -> String:
 		text += ", %d%% to hit" % roundi(100 * combat.hit_chance(combat.current_unit(), o))
 	if not o.stolen.is_empty():
 		text += " (carrying stolen goods)"
+	var w := _wound_text(o.wounds)
+	if w != "":
+		text += "\nWounds: " + w
 	return text
+
+
+static func _wound_text(wounds: Dictionary) -> String:
+	var parts: Array[String] = []
+	for part in wounds:
+		if wounds[part] > 0:
+			parts.append("%s %d" % [part, wounds[part]])
+	return ", ".join(parts)
 
 
 func _on_logged(text: String) -> void:

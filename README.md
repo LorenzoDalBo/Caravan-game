@@ -14,6 +14,14 @@ The crew carries swords, spears or bows, each with four skills that cost energy
 and recharge over turns. Bandits charge, archers shoot from range, cutpurses grab
 goods from the wagon and run for the map edge. Kill them all to continue the trip.
 
+**Phase 3: the MVP loop.** Each road has a terrain (road, forest, plain) with its own
+battle map (randomly mirrored). Three kinds of ambush, weighted by terrain: bandits,
+thieves (go for the cargo) and wolf packs (go for the oxen, flee when hurt). Two oxen
+pull the wagon: each carries 150 kg, so a dead ox means selling cargo or buying a new
+one before you can leave town. Hits can wound the head (less energy), torso (bleeding),
+arms (less accuracy) or legs (less dodge, stumbling). Wounds heal slowly while the
+crew eats, or one level at a time with a unit of medicine.
+
 Free mode: no win condition. The run ends if the leader dies, in battle or of hunger.
 
 ## Requirements
@@ -32,7 +40,7 @@ Open the folder in Godot (Import > select `project.godot`) and press F5.
   Every day the crew eats one ration each and every guard is paid. Unpaid guards leave;
   without food the leader loses health.
 - **Price notebook**: last buy / sell prices you saw in each town, and how old they are.
-- **Caravan**: crew health and weapons (change weapons freely in town), hire a sword,
+- **Caravan**: oxen (buy and sell), crew health, wounds (treat with medicine) and weapons (change weapons freely in town), hire a sword,
   spear or bow guard, dismiss guards, see the cargo. Crew heal a little each day they eat.
 - **Battle**: click a red-highlighted enemy to attack, any tile to step toward it.
   Keys 1 to 4 (or the buttons) pick a skill, then click a yellow tile to aim it;

@@ -5,6 +5,7 @@ extends RefCounted
 ## A member is {"name": String, "weapon": String, "hp": int, "max_hp": int, "leader": bool}.
 
 var gold: int = 0
+var oxen: int = 0
 var cargo: Dictionary = {}       ## good id -> units (rations included)
 var members: Array[Dictionary] = []
 var days_without_food: int = 0
@@ -37,6 +38,7 @@ func _init(data: GameData) -> void:
 	members.append({
 		"name": leader["name"], "weapon": leader["weapon"],
 		"hp": int(leader["max_hp"]), "max_hp": int(leader["max_hp"]), "leader": true,
+		"wounds": _no_wounds(),
 	})
 
 
@@ -58,6 +60,7 @@ func add_guard(weapon: String) -> Dictionary:
 	var g := {
 		"name": guard_name, "weapon": weapon,
 		"hp": int(crew["guard"]["max_hp"]), "max_hp": int(crew["guard"]["max_hp"]), "leader": false,
+		"wounds": _no_wounds(),
 	}
 	members.append(g)
 	return g
@@ -68,8 +71,21 @@ func remove_guard(index: int) -> void:
 		members.remove_at(index)
 
 
+static func _no_wounds() -> Dictionary:
+	return {"head": 0, "torso": 0, "arms": 0, "legs": 0}
+
+
+static func wound_total(member: Dictionary) -> int:
+	var total := 0
+	for part in member.get("wounds", {}):
+		total += member["wounds"][part]
+	return total
+
+
+## What the oxen can pull, capped by the wagon itself.
 func capacity() -> float:
-	return float(_data.rules["caravan"]["wagon_capacity"])
+	var r: Dictionary = _data.rules["caravan"]
+	return minf(float(r["wagon_capacity"]), oxen * float(r["capacity_per_ox"]))
 
 
 func load_weight() -> float:

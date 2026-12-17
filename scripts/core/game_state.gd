@@ -35,6 +35,7 @@ func _init(p_data: GameData, seed_value: int = -1) -> void:
 	caravan.gold = int(start["gold"])
 	for w in start.get("guard_weapons", []):
 		caravan.add_guard(w)
+	caravan.oxen = int(start.get("oxen", 2))
 	caravan.cargo[data.rations["id"]] = int(start["rations"])
 	for t in data.towns:
 		markets[t["id"]] = Market.new(data, t["id"])
@@ -161,6 +162,10 @@ func can_travel(to_town: String) -> Dictionary:
 		return _fail("You are already here.", false)
 	if travel_days(to_town) < 0:
 		return _fail("No road leads there from here.", false)
+	if caravan.oxen <= 0:
+		return _fail("You have no oxen to pull the wagon.", false)
+	if caravan.load_weight() > caravan.capacity() + 0.001:
+		return _fail("The wagon is too heavy for your oxen (%d / %d kg). Sell goods or buy an ox." % [roundi(caravan.load_weight()), roundi(caravan.capacity())], false)
 	return {"ok": true, "message": ""}
 
 
@@ -188,9 +193,9 @@ func _continue_journey() -> Dictionary:
 			changed.emit()
 			return {"ok": false, "ambush": false, "message": "The caravan never reached %s." % data.town_name(to_town)}
 		if _roll_ambush():
-			var enemies := CombatState.roll_enemies(data, data.route_danger(journey["from"], to_town), rng)
-			combat = CombatState.new(data, caravan, enemies, rng)
-			_log("Day %d: bandits ambush the caravan on the road to %s!" % [day, data.town_name(to_town)])
+			var terrain := data.route_terrain(journey["from"], to_town)
+			combat = CombatState.create_ambush(data, caravan, terrain, data.route_danger(journey["from"], to_town), rng)
+			_log("Day %d: ambushed on the road to %s!" % [day, data.town_name(to_town)])
 			changed.emit()
 			return {"ok": true, "ambush": true, "message": "Ambush!"}
 	journey = {}
@@ -221,6 +226,7 @@ func finish_combat() -> Dictionary:
 		if u.team != "player":
 			continue
 		caravan.members[u.member_index]["hp"] = u.hp
+		caravan.members[u.member_index]["wounds"] = u.wounds.duplicate()
 		if u.hp <= 0 and u.kind == "guard":
 			fallen.append(u.member_index)
 	fallen.sort()
@@ -228,6 +234,9 @@ func finish_combat() -> Dictionary:
 	for i in fallen:
 		_log("%s died defending the caravan." % caravan.members[i]["name"])
 		caravan.remove_guard(i)
+	if c.oxen_lost > 0:
+		caravan.oxen = maxi(0, caravan.oxen - c.oxen_lost)
+		_log("%d ox(en) died in the fight. The wagon can now carry %d kg." % [c.oxen_lost, roundi(caravan.capacity())])
 	if not c.victory:
 		game_over = true
 		journey = {}
@@ -235,8 +244,59 @@ func finish_combat() -> Dictionary:
 		changed.emit()
 		return {"ok": false, "ambush": false, "message": "The journey is over."}
 	caravan.gold += c.gold_reward
-	_log("The bandits are beaten. You find %d gold on them." % c.gold_reward)
+	if c.gold_reward > 0:
+		_log("The attackers are beaten. You find %d gold on them." % c.gold_reward)
+	if caravan.oxen <= 0:
+		_log("With no oxen left, you drag the wagon on by hand.")
 	return _continue_journey()
+
+
+# --- Oxen and wounds -----------------------------------------------------------
+
+func buy_ox() -> Dictionary:
+	var r: Dictionary = data.rules["caravan"]
+	if game_over or not journey.is_empty():
+		return _fail("You can only buy oxen in town.")
+	if caravan.oxen >= int(r["max_oxen"]):
+		return _fail("The wagon has no harness for more oxen.")
+	if caravan.gold < int(r["ox_price"]):
+		return _fail("An ox costs %d gold." % int(r["ox_price"]))
+	caravan.gold -= int(r["ox_price"])
+	caravan.oxen += 1
+	return _ok("You buy an ox for %d gold." % int(r["ox_price"]))
+
+
+func sell_ox() -> Dictionary:
+	var r: Dictionary = data.rules["caravan"]
+	if game_over or not journey.is_empty():
+		return _fail("You can only sell oxen in town.")
+	if caravan.oxen <= 0:
+		return _fail("You have no oxen.")
+	var price := int(r["ox_price"]) / 2
+	caravan.gold += price
+	caravan.oxen -= 1
+	return _ok("You sell an ox for %d gold." % price)
+
+
+## Use one unit of medicine on a crew member: heals their worst wound by one level.
+func treat(member_index: int) -> Dictionary:
+	if game_over or combat != null:
+		return _fail("Not now.")
+	if member_index < 0 or member_index >= caravan.members.size():
+		return _fail("No such crew member.")
+	var med: String = data.combat["wounds"]["medicine_good"]
+	if caravan.cargo.get(med, 0) <= 0:
+		return _fail("You have no %s." % data.good_name(med).to_lower())
+	var m: Dictionary = caravan.members[member_index]
+	var worst := ""
+	for part in m["wounds"]:
+		if m["wounds"][part] > 0 and (worst == "" or m["wounds"][part] > m["wounds"][worst]):
+			worst = part
+	if worst == "":
+		return _fail("%s has no wounds." % m["name"])
+	caravan.cargo[med] -= 1
+	m["wounds"][worst] -= 1
+	return _ok("You treat %s's %s." % [m["name"], worst])
 
 
 ## Spend a day in town (lets prices recover; still costs food and wages).
@@ -272,8 +332,13 @@ func _advance_day() -> void:
 	if caravan.cargo[rid] >= need:
 		caravan.cargo[rid] -= need
 		caravan.days_without_food = 0
+		var heal_chance := float(data.combat["wounds"]["daily_heal_chance"])
 		for m in caravan.members:
 			m["hp"] = mini(m["max_hp"], m["hp"] + int(rules["fed_health_regen_per_day"]))
+			for part in m["wounds"]:
+				if m["wounds"][part] > 0 and rng.randf() < heal_chance:
+					m["wounds"][part] -= 1
+					_log("Day %d: %s's %s wound is healing." % [day, m["name"], part])
 	else:
 		caravan.cargo[rid] = 0
 		caravan.days_without_food += 1

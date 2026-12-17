@@ -90,6 +90,14 @@ func route_danger(a: String, b: String) -> float:
 	return 0.0
 
 
+## Terrain of the road between two towns ("road", "forest", "plain").
+func route_terrain(a: String, b: String) -> String:
+	for r in routes:
+		if (r["from"] == a and r["to"] == b) or (r["from"] == b and r["to"] == a):
+			return r.get("terrain", "road")
+	return "road"
+
+
 ## Returns a list of human-readable problems; empty when the data is consistent.
 func validate() -> Array[String]:
 	var problems: Array[String] = []
@@ -110,9 +118,19 @@ func validate() -> Array[String]:
 		for sid in combat["weapons"][wid]["skills"]:
 			if not combat.get("skills", {}).has(sid):
 				problems.append("weapon %s uses unknown skill '%s'" % [wid, sid])
-	for eid in combat.get("enemy_weights", {}):
-		if not combat.get("enemies", {}).has(eid):
-			problems.append("enemy_weights references unknown enemy '%s'" % eid)
+	for aid in combat.get("ambushes", {}):
+		for eid in combat["ambushes"][aid]["weights"]:
+			if not combat.get("enemies", {}).has(eid):
+				problems.append("ambush %s references unknown enemy '%s'" % [aid, eid])
+	for terrain in combat.get("terrain_ambushes", {}):
+		if not combat.get("maps", {}).has(terrain):
+			problems.append("terrain '%s' has no battle map" % terrain)
+		for aid in combat["terrain_ambushes"][terrain]:
+			if not combat.get("ambushes", {}).has(aid):
+				problems.append("terrain %s references unknown ambush '%s'" % [terrain, aid])
+	for r in routes:
+		if not combat.get("maps", {}).has(r.get("terrain", "road")):
+			problems.append("route %s-%s has unknown terrain" % [r["from"], r["to"]])
 	for map_id in combat.get("maps", {}):
 		var rows: Array = combat["maps"][map_id]
 		for row in rows:
